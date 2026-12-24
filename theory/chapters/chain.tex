@@ -1,0 +1,315 @@
+\chapter{Reading the option chain}\label{ch:chain}
+An option chain looks like a single pricing table, yet it is really a collection of
+distinct, intermittently active markets stacked by strike and expiration. A bright number
+beside a strike may be a last trade printed three hours ago, a fresh offer for a single
+contract, or a synthetic mark interpolated by a data vendor. Only a live, firm quote on the
+side you intend to cross tells you what the market will actually accept right now. Before
+comparing two rows, calculating implied volatility, or assembling a multi-leg spread, you
+must recover three facts for every contract: what obligation it defines, which clock
+stamped its quote, and how much liquidity sits on the screen.
+
+\section{Identify the obligation}
+Every listed US equity or index option is addressed by a standardized OCC series key that
+encodes four fields: the option root, the expiration date in \texttt{YYMMDD} format, the
+contract type (\texttt{C} for call or \texttt{P} for put), and the strike price multiplied
+by 1{,}000 and zero-padded to eight digits. For instance, the 21-character identifier
+\texttt{SPY\ \ \ 261231C00716000} denotes root \texttt{SPY} padded to six characters,
+expiring 31 December 2026, a call with strike \$716.000. Many brokerage APIs strip the spaces
+and present \texttt{SPY261231C00716000}, while some terminals display human-readable dates
+and decimal strikes. Always normalize incoming symbols to a canonical key before joining
+quotes, positions, and fills.
+
+The symbol string alone does not specify the full legal obligation. Contract metadata
+governed by the Options Clearing Corporation specifies five operational attributes that
+change both pricing and risk \cite{occ}:
+\begin{enumerate}
+  \item \textbf{Multiplier and deliverable.} Standard US equity options carry a multiplier
+  of $M = 100$ shares of the underlying common stock. Corporate actions---reverse splits,
+  special cash dividends, spin-offs, or mergers---produce \emph{adjusted} (non-standard)
+  series whose deliverable may be an odd share count, a basket of two equities, or shares
+  plus cash. Adjusted contracts often trade with wide spreads and carry roots such as
+  \texttt{XYZ1}. Pairing a standard option with an adjusted option in a spread leaves the
+  supposed hedge mismatched.
+  \item \textbf{Exercise style.} US single-stock and ETF options are almost universally
+  American-style, meaning the long holder may exercise on any business day up to
+  expiration. Most broad-based index options (such as SPX or NDX) are European-style and
+  can be exercised only at expiration. American exercise creates early-assignment risk on
+  short calls ahead of ex-dividend dates and on deep in-the-money short puts when interest
+  rates are elevated.
+  \item \textbf{Settlement method.} Equity and ETF options settle physically: exercising a
+  call buys 100 shares at $K$, and being assigned on a short put forces the purchase of
+  100 shares at $K$. Index options typically settle in cash for $M$ times the intrinsic
+  difference against an official settlement index value, eliminating share-delivery and
+  pin-assignment obligations.
+  \item \textbf{Settlement timing (AM versus PM).} Standard monthly index options are
+  frequently AM-settled: trading stops on Thursday afternoon, yet the settlement price is
+  computed from Friday morning opening prints of the constituent stocks. Overnight gap risk
+  between the close of option trading and the morning settlement print can turn an
+  apparently safe short strike into a sudden loss. Equity options and weekly PM-settled
+  index contracts settle against the closing print on expiration day, though post-close
+  contrary exercise instructions can still arrive after 16:00 Eastern time.
+  \item \textbf{Last trading time and tick increment.} Many ETF options trade until 16:15
+  Eastern while single-stock options close at 16:00. Minimum price increments follow the
+  Penny Interval Program: liquid classes quote in \$0.01 increments (often below \$3.00 or
+  at all prices in designated classes), whereas non-penny classes jump to \$0.05 below
+  \$3.00 and \$0.10 at \$3.00 and above. On a non-penny \$1.20 option, even a single \$0.05
+  tick enforces a 4.17\% full bid/ask spread (about 2.08\% half-spread), and a two-tick
+  \$0.10 spread widens that friction to 8.33\%.
+\end{enumerate}
+
+Store these metadata fields beside every quote record. A screen that groups contracts solely
+by Friday's calendar date can silently combine an AM-settled index contract, a PM-settled
+weekly, and a non-standard adjusted series in one table.
+
+\section{Read the clocks and know the feed}
+A quote without a timestamp is an anecdote. In a live pipeline, record three clocks on
+synchronized hosts: the exchange or SIP event timestamp (when the quote was generated), the
+local receipt timestamp (when your process ingested it), and the decision timestamp (when
+the pricing or order-routing check ran). The refresh timer in a graphical dashboard tells
+you only when the screen repainted, not when the exchange last updated the contract.
+
+Cross-leg clock skew is a quiet source of phantom arbitrage and bad fills. Chains fetched
+via paginated REST calls or throttled snapshots can capture the 716 call before a fifty-cent
+jump in the underlying and the 720 call after it. Before evaluating a multi-leg spread,
+compare the oldest quote timestamp among the candidate legs against the latest underlying
+quote timestamp. Reject the candidate package---or force a fresh snapshot---if the
+underlying moved materially since the oldest leg updated or if any leg exceeds a maximum
+quote-age threshold (for example, 2--5 seconds for active equity options during regular
+hours). After a websocket disconnect, discard cached top-of-book state, rebuild from a
+fresh full snapshot, and apply only updates whose sequence numbers follow that snapshot.
+
+Equally important is knowing which market data feed produced the numbers. Table~\ref{tab:feeds}
+summarizes the practical operational boundary between entitled real-time feeds and
+delayed or indicative feeds \cite{feed,quotes}.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+Feed tier & Data characteristics & Safe operational uses \\
+\midrule
+Real-time OPRA (subscribed) &
+Consolidated US options NBBO (bid, ask, bid/ask size, exchange codes) and live trades at
+millisecond latency. &
+Live pricing, spread/microprice checks, IV band calculation, limit-order placement, and
+intraday repricing. \\
+\addlinespace
+Delayed OPRA ($\sim$15 min) &
+Authentic historical NBBO and prints delayed by roughly fifteen minutes; clocks lag live
+spot unless spot is delayed identically. &
+Strategy research, historical calibration, educational walkthroughs, and post-trade review
+using matched timestamps. \\
+\addlinespace
+Indicative / vendor-derived &
+Synthesized or modified quotes (for example, broker indicative tiers that adjust quotes and
+delay prints by fifteen minutes \cite{feed}). &
+Pipeline smoke testing, UI prototyping, and coarse chain discovery; \emph{never} live
+limit-order pricing or edge gating. \\
+\bottomrule
+\end{tabularx}
+\caption{Operational boundaries across option data feeds. Always tag every chain snapshot
+with the feed identifier actually returned by the provider.}
+\label{tab:feeds}
+\end{table}
+
+Mixing a real-time stock feed with a fifteen-minute delayed option chain is one of the most
+common engineering mistakes in retail trading scripts. Because the stock has moved while
+the option quotes remain frozen fifteen minutes in the past, every out-of-the-money call
+can appear massively mispriced on a rally and every put can appear free on a sell-off.
+Guard against this by enforcing a hard feed-tier check in code: refuse to submit or reprice
+live orders unless both the underlying and every option leg come from real-time entitled
+feeds with aligned timestamps.
+
+\section{Fields, liquidity, and admissible rows}
+A raw option chain row contains both \emph{executable} fields and \emph{contextual} fields.
+Executable fields are the current national best bid ($b$), national best ask ($a$), bid
+size ($Q_b$), and ask size ($Q_a$). Contextual fields are the last trade price, session
+volume, yesterday's open interest (OI), and vendor-computed Greeks or implied volatility.
+Never substitute the last trade price for a quote: in quiet strikes, the last print may be
+days old and can sit entirely outside the current bid/ask bracket.
+
+Each liquidity metric answers a different question:
+\begin{itemize}
+  \item \textbf{Displayed size ($Q_b, Q_a$)} counts firm contracts quoted right now on the
+  bid and offer. It is the only number that speaks directly to immediate fill capacity, and
+  even displayed size can vanish in microseconds if spot ticks before your order arrives.
+  \item \textbf{Open interest (OI)} counts total contracts outstanding across the clearing
+  house as of the prior day's close. High OI indicates historical participation, not
+  current tightness: a deep-in-the-money strike can hold 5{,}000 contracts of open interest
+  and still display a \$0.00 bid or a \$0.60 spread.
+  \item \textbf{Session volume} counts contracts traded since today's open, combining
+  opening and closing orders. Volume is structurally low in the first fifteen minutes of
+  the session and rises monotonically toward the close, so a static volume floor should be
+  scaled by elapsed session time or paired with a spread threshold.
+  \item \textbf{Relative bid/ask spread} $(a-b)/m$, where $m=(a+b)/2$, measures percentage
+  friction. On cheap wings, even a narrow dollar spread represents an enormous percentage
+  tax, so check both dollar width $(a-b)$ and relative width $(a-b)/m$.
+\end{itemize}
+
+Before running any strategy scanner over a live chain, apply a deterministic admission
+filter so illiquid contracts never reach the ranking stage. A practical baseline filter for
+a 20--45 DTE single-stock scan proceeds in five steps:
+\begin{enumerate}
+  \item \textbf{Contract hygiene:} retain only standard deliverables ($M=100$, unadjusted
+  root, matching settlement style).
+  \item \textbf{DTE window:} keep expirations inside the strategy's target horizon (e.g.,
+  20--45 calendar days for monthly income or directional spreads, 5--15 days for pure event
+  structures).
+  \item \textbf{Moneyness window:} restrict $K/S_0$ to $[0.85, 1.15]$ (or delta magnitude
+  $|\Delta| \in [0.10, 0.90]$) so deep wings with noisy IVs do not distort surface fits.
+  When a tail hedge intentionally reaches outside this window, widen the filter explicitly
+  and budget its wider spread cost.
+  \item \textbf{Two-sided market and spread cap:} require $b > 0$, $a > b$, and
+  $(a-b)/m \le 0.10$ (tightening to $\le 0.05$ for high-frequency or multi-leg structures,
+  or checking dollar width $\le \$0.15$ for sub-\$1.00 protective wings).
+  \item \textbf{Activity and size check:} require baseline participation (for example,
+  prior $\text{OI} \ge 100$ and session volume $\ge 10$, adjusted early in the day) and
+  verify that your required contract count on every leg---including multiplied legs in
+  ratio spreads or butterflies---fits comfortably within displayed size $Q_b$ or $Q_a$.
+\end{enumerate}
+
+Treat numerical floors such as 10\% spread, 100 OI, and 10 volume as research starting
+points rather than universal constants. Liquid index ETFs routinely quote one-cent spreads
+($<1\%$ of mid), whereas mid-cap single stocks may rarely dip below 4--6\%. Calibrate
+screening limits against the historical quote distribution of the names you actually trade.
+
+\section{The archived market snapshots}\label{sec:quotes}
+Every archived option quote, chain table, and priced strategy example in this book uses
+real archived market data from a single synchronized minute: \textbf{25 November 2026 at
+15:30 Eastern time} (\texttt{2026-11-25 20:30:00 UTC}), recorded from the \textbf{Alpaca
+OPRA option feed} (archived 1-minute samples) alongside \textbf{SIP stock midpoints}.
+Realized volatility in Chapters~\ref{ch:surface}, \ref{ch:volatility},
+\ref{ch:selection}, and~\ref{ch:workflow} uses 61 separate daily SPY SIP closes through
+24~November 2026, while three explicitly labeled pedagogical illustrations remain stylized
+(the $S=K=100, \sigma=40\%$ BSM scaling curve in Chapter~\ref{ch:greeks}, the
+hypothetical 250-day IVR/IVP range in Chapter~\ref{ch:surface}, and the
+$\$100.20 / \$100 / \$1.20$ ex-dividend rule check in Chapter~\ref{ch:decay}). Later
+chapters refer back to this archived minute rather than repeating its provenance.
+
+Two underlyings serve distinct roles throughout the book:
+\begin{itemize}
+  \item \textbf{SPY (main option chain):} SIP midpoint \$715.685 (stamped
+  \texttt{20:29:56.81 UTC}). The front expiration is \textbf{2026-12-31} (36 DTE, ATM
+  strike 716; Table~\ref{tab:real-spy-2026-12-31}) and the back expiration is
+  \textbf{2027-01-29} (65 DTE, ATM strike 716; Table~\ref{tab:real-spy-2027-01-29}). Quote
+  ages (min/median/max) depend on the slice population: the printed 17-row grids span
+  0.97/1.32/1.94~s (front) and 0.53/0.63/1.37~s (back); the retained archive file
+  (\texttt{theory/\allowbreak data/\allowbreak snapshot\_spy.csv}) spans 0.97/1.32/4.46~s across 68 front quotes
+  (maximum on the 752 put \texttt{SPY261231P00752000} at 4.46~s) and 0.53/0.63/1.37~s
+  across 42 back quotes; and the full OPRA 1-minute sample spans 0.60/1.33/4.46~s across
+  286 front quotes and 0.53/0.62/2.15~s across 250 back quotes. Both full SPY slices pass
+  a 5~s freshness ceiling, whereas both contain individual quotes above 2~s---so freshness
+  must always be verified leg by leg. SPY anchors every option-only strategy, surface
+  diagnostic, sizing study, and execution walk. The printed tables show a representative
+  17-strike grid from 645 to 785; several worked structures in Part~II also use strikes
+  omitted from that printed grid in the same retained 1-minute SPY chain (including 667,
+  673, 679, 708, 715, 739, 747, 751, 752, 781, and the above-grid 787 call).
+  \item \textbf{SOFI (stock-backed strategies):} SIP midpoint \$13.085 (stamped
+  \texttt{20:29:56.09 UTC}). The front expiration is \textbf{2026-12-24} (29 DTE, ATM
+  strike 13, quote ages 3.46/4.53/9.88~s; Table~\ref{tab:real-sofi-2026-12-24}) and the
+  back expiration is \textbf{2027-01-15} (51 DTE, ATM strike 13, ages 2.92/5.18/8.91~s;
+  Table~\ref{tab:real-sofi-2027-01-15}). SOFI anchors every stock-plus-option strategy
+  (covered call, cash-secured put, wheel, collar, protective put, short stock plus long
+  put, stock plus long call, and protective call), where 100-share stock notional
+  (\$1{,}308.50) fits a typical retail account whereas 100 shares of SPY (\$71{,}568.50)
+  would dwarf it.
+\end{itemize}
+
+All contract quotes, displayed sizes, and vendor Greeks come from that archived minute,
+with standard $M=100$ American-style physically settled contracts. Sample quote age is
+measured from each exchange quote timestamp to the \texttt{20:30:00 UTC} sample label.
+Because the archive records no stock bid/ask or stock depth, stock legs use the SIP
+midpoint as an entry proxy. Natural option cash uses the ask for buys and the bid for
+sales, subject to displayed size; it is a quote benchmark rather than an observed fill.
+All dollar P/L figures are per 100-share package before commissions, exchange fees,
+financing carry, stock borrow fees, and dividends. Equally important, the archive does
+\emph{not} observe future fills, open interest, session volume, fee schedules, dividend
+declarations, short-stock borrow availability, Gaussian-process (GP) signals, or trailing
+252-day IV percentile; wherever a live rule depends on those fields, the text notes the
+limitation explicitly rather than inventing numbers.
+
+\input{generated/chain_spy}
+\input{generated/chain_sofi}
+
+\section{Chain hygiene checks before pricing}
+Real quotes behave differently from textbook tables in both spread geometry and quote
+freshness. Read across the ATM $K=716$ row in Table~\ref{tab:real-spy-2026-12-31}:
+\texttt{SPY261231C00716000} quotes \$20.39 bid by \$20.49 ask (displayed size $45 \times 80$,
+midpoint \$20.440), so its \$0.10 spread equals only 0.49\% of midpoint. Now move out to
+the far upside wing: \texttt{SPY261231C00787000} from the same archived chain quotes \$0.36
+by \$0.38 (size $276 \times 276$, midpoint \$0.370), where a two-cent spread consumes
+5.41\% of midpoint (and the 785 call in Table~\ref{tab:real-spy-2026-12-31} is \$0.41 by
+\$0.44, or 7.06\% of its \$0.425 midpoint). Now compare SOFI in
+Table~\ref{tab:real-sofi-2026-12-24}: the ATM 13 call (\texttt{SOFI261224C00013000}) quotes
+\$0.94 by \$0.97 (size $147 \times 25$, mid \$0.955, 3.14\% spread), the 14 call
+(\texttt{SOFI261224C00014000}) quotes \$0.49 by \$0.51 (size $81 \times 30$, mid \$0.500,
+4.00\% spread), and the 13.5 call (\$0.67 by \$0.74, mid \$0.705) reaches 9.93\% of mid.
+Quote clocks also diverge by liquidity tier: every SPY quote in the printed 17-row grids
+is under two seconds old (while the full OPRA 1-minute sample reaches 4.46~s on the front
+and 2.15~s on the back), whereas SOFI's quote ages run from 2.92~s to 9.88~s across both
+expiries---exceeding a strict 5-second freshness screen on several strikes.
+
+Before trusting any live chain for surface fitting or strategy selection, run four
+no-arbitrage integrity checks across the quotes:
+\begin{enumerate}
+  \item \textbf{Put--call parity within the spread.} At zero carry for European options,
+  the synthetic forward interval $[K + C_b(K) - P_a(K),\; K + C_a(K) - P_b(K)]$ must
+  contain spot (or overlap the stock bid/ask interval $[S_b, S_a]$):
+  \[
+    C_b(K) - P_a(K) \le S_a - K
+    \qquad\text{and}\qquad
+    C_a(K) - P_b(K) \ge S_b - K.
+  \]
+  On a real American equity or ETF chain with positive interest rates and dividends,
+  however, zero-carry spot routinely falls \emph{outside} that interval because the
+  market prices a forward above spot. Check both zero-carry spot and the ATM synthetic
+  forward midpoint (a unit-discount diagnostic):
+  \begin{itemize}
+    \item \emph{SPY 36 DTE (Table~\ref{tab:real-spy-2026-12-31}):} at $K=716$,
+    $716 + 20.39 - 20.16 = \$716.23$ and $716 + 20.49 - 20.00 = \$716.49$, centering the
+    ATM synthetic forward at \$716.360---\$0.675 above SIP spot \$715.685. Across all 34
+    checked strike pairs in the archived 36-day chain, \textbf{22 exclude zero-carry spot
+    \$715.685}, whereas \textbf{0 exclude the ATM synthetic forward \$716.360}; fitting
+    both prepaid forward (\$715.92) and discount factor (0.9994) across strikes requires
+    \$0.0000/share of extra spread slack.
+    \item \emph{SPY 65 DTE (Table~\ref{tab:real-spy-2027-01-29}):} across 21 checked pairs,
+    \textbf{20 exclude zero-carry spot}, and \textbf{5 pairs} (strikes 740, 750, 758, 760,
+    and 785) even exclude the fixed ATM synthetic forward \$718.765 (missing by \$0.015,
+    \$0.275, \$0.525, \$0.585, and \$0.185 respectively, so holding \$718.765 fixed
+    requires \$0.585/share of uniform extra slack). Jointly fitting the prepaid forward
+    (\$718.395) and discount factor (1.0000) across all 21 pairs reduces the minimum
+    uniform extra spread slack to \textbf{\$0.2150/share}. Because the archive does not
+    provide a dividend schedule, financing curve, or exercise premium, it cannot decompose
+    this residual; American early-exercise value on deep in-the-money puts, discrete
+    dividend expectations, financing carry, and sub-second asynchronous updates are
+    plausible explanations consistent with the observed intervals.
+    \item \emph{SOFI (Tables~\ref{tab:real-sofi-2026-12-24}--\ref{tab:real-sofi-2027-01-15}):}
+    1 of 5 front pairs (strike 14) and 3 of 3 back pairs exclude zero-carry spot \$13.085,
+    while 0 exclude their respective ATM synthetic forwards (\$13.120 and \$13.170, with
+    \$0.0000/share extra slack).
+  \end{itemize}
+  Report out-of-band parity intervals honestly as observed; never ``repair'' them silently
+  or mistake a carry- or exercise-driven offset for risk-free arbitrage.
+  \item \textbf{Strike monotonicity.} Call prices must be nonincreasing in strike and put
+  prices must be nondecreasing in strike, with slopes bounded by 1 in magnitude:
+  $0 \le C(K_1) - C(K_2) \le K_2 - K_1$ for $K_1 < K_2$. (Strict monotonicity holds under
+  the positive-volatility BSM model, while equality can appear on a discrete quoted grid.)
+  \item \textbf{Butterfly convexity.} For equally spaced strikes $K_1 < K_2 < K_3$, the
+  long call butterfly midpoint $C(K_1) - 2C(K_2) + C(K_3)$ must be non-negative; otherwise
+  the implied risk-neutral density turns negative. Checking the equally spaced 700/710/720
+  calls in Table~\ref{tab:real-spy-2026-12-31} gives
+  $31.240 - 2(24.365) + 18.030 = \$0.540 > 0$.
+  \item \textbf{Calendar monotonicity.} At zero carry, a longer-dated option at the same
+  strike cannot be worth less than a shorter-dated option: $C(K, T_2) \ge C(K, T_1)$ and
+  $T_2\sigma_2^2(K) \ge T_1\sigma_1^2(K)$. Even though SPY 65-day ATM vendor IV
+  (21.84\% mean) sits slightly below 36-day ATM IV (22.62\% mean), ATM total variance rises
+  cleanly from 0.005047 to 0.008498, and every 65-day call midpoint in
+  Table~\ref{tab:real-spy-2027-01-29} strictly exceeds its 36-day counterpart in
+  Table~\ref{tab:real-spy-2026-12-31} (likewise, SOFI ATM total variance rises from
+  0.029642 at 29 DTE to 0.048721 at 51 DTE even as ATM IV steps from 61.08\% to 59.05\%).
+\end{enumerate}
+
+When a live chain fails any of these four checks, do not patch the numbers downstream in
+your volatility solver. Stop and inspect the clocks, carry and dividend schedule, borrow
+rate, early-exercise premia, and deliverable metadata first.

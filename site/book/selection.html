@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#183448">
+<title>Strategy selection framework · Option Strategies from the Chain</title>
+<meta name="description" content="Strategy selection framework. Executable prices, volatility and
+risk. A practical guide by Zexun Chen.">
+<link rel="icon" href="../assets/gauss-mark.png" type="image/png">
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../styles.css">
+<script defer src="../menu.js"></script>
+<script defer src="../vendor/katex/katex.min.js"></script>
+<script defer src="../book.js"></script>
+</head>
+<body class="book-reader">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap nav-row">
+<a aria-label="Gauss World Trader home" class="wordmark" href="../index.html"><img alt=""
+height="52" src="../assets/gauss-mark.png" width="52"/><span><b>Gauss</b><small>WORLD
+TRADER</small></span></a>
+<button aria-controls="navigation" aria-expanded="false" class="menu-button">Menu</button>
+<nav aria-label="Main navigation" id="navigation">
+<a href="../index.html#workspace">Workspace</a>
+<a href="../index.html#workflow">Workflow</a>
+<a href="../index.html#strategies">Strategies</a>
+<a aria-current="location" href="../book.html">Book</a>
+<a class="repo-link" href="https://github.com/Magica-Chen/GaussWorldTrader">View on GitHub <span
+aria-hidden="true">↗</span></a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="reader-grid wrap">
+<aside class="reader-rail"><details class="reader-contents" open>
+<summary>Contents</summary>
+<nav aria-label="Book contents">
+<a class="contents-home" href="../book.html#contents">Full table of contents</a>
+<p>In this chapter</p>
+<ul class="section-links">
+<li><a href="#the-selection-matrix-direction-iv-regime-and-events">The selection matrix: direction,
+IV regime, and events</a>
+</li>
+<li><a href="#the-seven-step-selection-procedure">The seven-step selection procedure</a>
+</li>
+</ul>
+<p>From analysis to orders</p>
+<ul class="chapter-links">
+<li><a href="selection.html" aria-current="page"><span>15</span>Strategy selection framework</a>
+</li>
+<li><a href="execution.html"><span>16</span>Execution from quote to fill</a>
+</li>
+<li><a href="sizing.html"><span>17</span>Position sizing and portfolio risk</a>
+</li>
+<li><a href="lifecycle.html"><span>18</span>Lifecycle management, rolling, and assignment</a>
+</li>
+<li><a href="workflow.html"><span>19</span>Using live chain data in practice</a>
+</li>
+</ul>
+</nav></details></aside>
+<article class="chapter-text">
+<div class="reader-toolbar"><a class="reader-back" href="../book.html">Option Strategies from the
+Chain</a>
+<a class="button primary pdf-button" href="option-strategies-practical-guide.pdf" download>Download
+PDF · 1.19 MB</a>
+</div>
+<p class="chapter-label">Chapter 15 <span> / </span> From analysis to orders</p>
+<h1 id="ch:selection">Strategy selection framework</h1>
+<p>Knowing thirty-one strategy templates and variants is useful only if you have a repeatable rule
+for picking the right one—or picking none—from live chain data. Most trading mistakes begin before
+the order ticket is even opened: buying long calls in an 85th-percentile IV regime, selling naked
+strangles ahead of an earnings release, or assembling a four-leg spread on a wide chain where
+bid/ask friction erases the forecast edge. This chapter organizes selection around three observable
+axes—directional view, implied volatility regime, and the event calendar—and reduces candidate
+screening to a deterministic seven-step procedure <span class="cite">[<a
+href="bibliography.html#ref-positional">8</a>]</span>.</p>
+<h2 id="the-selection-matrix-direction-iv-regime-and-events">The selection matrix: direction, IV
+regime, and events</h2>
+<p>Before inspecting individual strikes, classify the current opportunity along three orthogonal
+dimensions:</p>
+<ol>
+<li>
+<p><strong>Directional view:</strong> strongly bullish, mildly bullish, neutral/range-bound, mildly
+bearish, or strongly bearish—ideally quantified as a physical forecast mean <span class="math
+inline">\mu</span> and directional probability <span class="math inline">p_{\uparrow} =
+\mathbb{P}(S_T &gt; S_0)</span>.</p>
+</li>
+<li>
+<p><strong>Implied volatility regime:</strong> low (<span class="math inline">\mathrm{IVP} &lt;
+30</span> and IV near or below forecasted RV), normal (<span class="math inline">\mathrm{IVP} \in
+[30, 60]</span>), or high (<span class="math inline">\mathrm{IVP} &gt; 60</span> and IV well above
+forecasted RV). Secondary surface modifiers include downside skew (<span class="math
+inline">\mathrm{RR}_{25}</span>) and term-structure slope (<span class="math inline">\sigma_1 -
+\sigma_2</span>).</p>
+</li>
+<li>
+<p><strong>Event calendar:</strong> clean diffusive window (no scheduled earnings, FDA readouts, or
+major dividends inside the target expiry) versus scheduled binary event window (discrete jump
+variance <span class="math inline">\sigma_{\rm jump}^2 &gt; 0</span>).</p>
+</li>
+</ol>
+<p>Table <a href="#tab:sel-matrix">15.1</a> maps directional view against IV regime for non-event
+windows, and Table <a href="#tab:sel-events">15.2</a> modifies those nominations when a scheduled
+binary catalyst sits inside the target expiration.</p>
+<div aria-labelledby="tab:sel-matrix-caption" class="table-scroll" id="tab:sel-matrix" role="region"
+tabindex="0">
+<table>
+<caption id="tab:sel-matrix-caption">Table 15.1. Non-event strategy selection matrix crossing
+directional view with IV percentile regime. Every nominated candidate must still clear the bid/ask
+expected-value filter.</caption>
+<thead>
+<tr>
+<th scope="col">Directional view</th>
+<th scope="col">Low IV (<span class="math inline">\mathrm{IVP}&lt;30</span>)</th>
+<th scope="col">Normal IV (<span class="math inline">\mathrm{IVP}\;30\text{--}60</span>)</th>
+<th scope="col">High IV (<span class="math inline">\mathrm{IVP}&gt;60</span>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strong bullish</td>
+<td>Long call, stock + long call, call backspread (if skew steep).</td>
+<td>Bull call spread, call diagonal (debit <span class="math inline">&lt;</span> width).</td>
+<td>Bull put spread, bullish risk reversal (if skew steep), CSP.</td>
+</tr>
+<tr>
+<td>Mild bullish / hold</td>
+<td>Protective put (cheap floor), long call diagonal.</td>
+<td>Covered call, collar (if skew flat), bull call spread.</td>
+<td>Cash-secured put, covered call, wheel, put BWB, bull put spread.</td>
+</tr>
+<tr>
+<td>Neutral / dispersion</td>
+<td>Long straddle, long strangle (expecting vol breakout).</td>
+<td>Call calendar (if term structure flat/inverted), pass if no edge.</td>
+<td>Iron condor, iron butterfly, short strangle / straddle (sized for tails).</td>
+</tr>
+<tr>
+<td>Mild bearish</td>
+<td>Bear put spread, protective call (short stock + cheap call).</td>
+<td>Bear put spread, bear call spread.</td>
+<td>Bear call spread (harvests high IV + skew tailwind).</td>
+</tr>
+<tr>
+<td>Strong bearish</td>
+<td>Long put, short stock + long put (if borrow cheap).</td>
+<td>Bear put spread, OTM put spread tail hedge.</td>
+<td>Bear call spread, put spread hedge (sell rich lower wing).</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div aria-labelledby="tab:sel-events-caption" class="table-scroll" id="tab:sel-events" role="region"
+tabindex="0">
+<table>
+<caption id="tab:sel-events-caption">Table 15.2. Event-window strategy selection overrides when a
+scheduled catalyst sits inside the target expiration.</caption>
+<thead>
+<tr>
+<th scope="col">Event thesis</th>
+<th scope="col">Implied jump vs forecast</th>
+<th scope="col">Preferred structures</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Underpriced jump (non-directional)</td>
+<td>Forecast move <span class="math inline">\ge 1.2\times</span> implied move</td>
+<td>Event long straddle or strangle (5–15 DTE); exit right after print.</td>
+</tr>
+<tr>
+<td>Overpriced jump (non-directional)</td>
+<td>Forecast move <span class="math inline">\le 0.75\times</span> implied move</td>
+<td>Iron butterfly or iron condor (defined gap risk); event short straddle/strangle only with strict
+tail sizing.</td>
+</tr>
+<tr>
+<td>Directional catalyst</td>
+<td>Strong directional conviction + high front IV</td>
+<td>Debit or credit vertical spread (limits post-print IV crush drag) rather than naked single long
+options.</td>
+</tr>
+<tr>
+<td>Post-event vol normalization</td>
+<td>Front IV in steep backwardation vs back</td>
+<td>Calendar spread <em>only</em> when priced against implied forward IV <span class="math
+inline">\sigma_{\rm fwd}</span> and back-month crush risk is modeled explicitly.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="the-seven-step-selection-procedure">The seven-step selection procedure</h2>
+<p>Move from a market hypothesis to a single shortlisted trade using seven sequential gates. Failing
+any gate terminates the search and returns “no trade” rather than forcing an inferior structure.</p>
+<ol>
+<li>
+<p><strong>State the primary axis and horizon.</strong> Write down in one sentence what you believe
+is mispriced: drift (<span class="math inline">\mu</span>), variance (<span class="math
+inline">s^2</span>), event jump (<span class="math inline">\sigma_{\rm jump}</span>), skew (<span
+class="math inline">\mathrm{RR}_{25}</span>), or term structure (<span class="math inline">\sigma_1
+- \sigma_2</span>), and over how many calendar days <span class="math inline">T</span>. Choose an
+expiration whose DTE matches that horizon (typically 5–15 DTE for events, 20–45 DTE for standard
+directional/income trades, 30–60 DTE for long convexity or back-month calendar legs).</p>
+</li>
+<li>
+<p><strong>Check the calendar and corporate actions.</strong> Flag earnings dates, macro
+announcements, ex-dividend dates, and adjusted contract roots. An unspotted earnings date inside a
+30-day iron condor turns a calm VRP harvest into an accidental binary gamble.</p>
+</li>
+<li>
+<p><strong>Diagnose the volatility surface.</strong> Read constant-maturity ATM IV, IV percentile,
+realized-vs-implied spread, 25-delta risk reversal, and front-to-back forward volatility <span
+class="math inline">\sigma_{\rm fwd}</span>. Check whether executable bid/ask IV bands confirm or
+erase the midpoint surface feature.</p>
+</li>
+<li>
+<p><strong>Nominate 2–3 candidate structures.</strong> Pull candidates from Table <a
+href="#tab:sel-matrix">15.1</a> or <a href="#tab:sel-events">15.2</a>. Always include at least one
+defined-risk alternative alongside any undefined-risk candidate so you can price the exact dollar
+cost of tail protection.</p>
+</li>
+<li>
+<p><strong>Screen chain liquidity.</strong> Reject any leg with zero bid, stale timestamp,
+insufficient displayed size, or excessive relative spread (baseline <span class="math
+inline">&gt;10\%</span>, or dollar width that eats <span class="math inline">&gt;25</span>–<span
+class="math inline">35\%</span> of midpoint edge). For multi-leg structures, sum the natural spread
+drag across <em>all</em> legs.</p>
+</li>
+<li>
+<p><strong>Compare executable expected value and risk-adjusted return.</strong> Evaluate <span
+class="math inline">\mathbb{E}[\Pi]</span> at natural bid/ask prices via <a
+href="cashflows.html#eq:ev">(2.4)</a>–<a href="cashflows.html#eq:lognormal-V">(2.5)</a>, compute
+exact breakevens and extreme payoffs, and compare candidates by edge per dollar of tail risk (<span
+class="math inline">\mathbb{E}[\Pi] / |\mathrm{CVaR}_{0.95}|</span> or <span class="math
+inline">\mathbb{E}[\Pi] / |\Pi_{\min}|</span>) and friction-to-edge ratio.</p>
+</li>
+<li>
+<p><strong>Verify portfolio Greek fit.</strong> Check whether the winning candidate reduces or
+compounds existing portfolio delta, vega, and sector concentration (Chapter <a
+href="sizing.html#ch:sizing">17</a>).</p>
+</li>
+</ol>
+<p><strong class="cue">Comparing candidates on the archived SPY and SOFI snapshot</strong> Apply the
+selection gates to the 25 Nov 2026 15:30 ET archived OPRA snapshot introduced in Chapter <a
+href="chain.html#ch:chain">1</a>: SPY at SIP midpoint <span class="math inline">\$715.685</span>
+(Tables <a href="chain.html#tab:real-spy-2026-12-31">1.2</a> and <a
+href="chain.html#tab:real-spy-2027-01-29">1.3</a>) and SOFI at SIP midpoint <span class="math
+inline">\$13.085</span> (Tables <a href="chain.html#tab:real-sofi-2026-12-24">1.4</a> and <a
+href="chain.html#tab:real-sofi-2027-01-15">1.5</a>). Start by noting honestly what the archived
+minute snapshot does <em>not</em> record: open interest (OI), session volume, trailing 252-day IV
+percentile (<span class="math inline">\mathrm{IVP}</span>), dividend schedules, borrow fees, and
+fitted Gaussian Process signals are all unobserved here. In production, those live fields must be
+verified before passing Gates 2, 3, and 5; in the comparison below, each strategy’s physical
+parameters <span class="math inline">(\mu, s)</span> are explicit calculation assumptions rather
+than estimated signals.</p>
+<p>Even without <span class="math inline">\mathrm{IVP}</span>, SPY’s observable surface delivers a
+nuanced diagnosis rather than a one-sided “high IV” label. On the 36-day 2026-12-31 chain, archived
+ATM call/put IVs are 21.48% and 23.76% (mean 22.62%), versus 21.01% and 22.68% (mean 21.84%) on the
+65-day 2027-01-29 chain, implying mild term-structure backwardation with ATM forward IV at 20.843%.
+Yet comparing implied volatility against SPY close-to-close realized volatility through 2026-11-24
+splits by lookback: 20-session RV is <strong>31.44%</strong>—well <em>above</em> 36-day ATM IV
+(22.62%)—whereas 60-session RV is <strong>19.99%</strong>—below 65-day ATM IV (21.84%). Meanwhile,
+downside skew is steep on both expiries, with 36-day <span class="math inline">\mathrm{RR}_{25} =
+-10.750</span> vol points (and <span class="math inline">-10.368</span> vol points at 65 DTE).</p>
+<p>Table <a href="#tab:sel-candidates">15.3</a> compares bullish and mildly bullish SPY structures
+from the 36-day and 65-day chains against two SOFI 29-day stock-backed structures from the same
+minute.</p>
+<div aria-labelledby="tab:sel-candidates-caption" class="table-scroll" id="tab:sel-candidates"
+role="region" tabindex="0">
+<table>
+<caption id="tab:sel-candidates-caption">Table 15.3. Archived candidate comparison from the 25 Nov
+2026 15:30 ET snapshot (Tables <a href="chain.html#tab:real-spy-2026-12-31">1.2</a>, <a
+href="chain.html#tab:real-spy-2027-01-29">1.3</a>, and <a
+href="chain.html#tab:real-sofi-2026-12-24">1.4</a>). <span class="math inline">^\dagger</span>SOFI
+covered call lists option credit only; total entry cash including 100 shares at SIP mid <span
+class="math inline">\$13.085</span> is <span class="math inline">-\$1{,}259.50</span>. Each row’s
+<span class="math inline">\mathbb{E}[\Pi]</span> uses its own ledger scenario <span class="math
+inline">(\mu, s)</span> and is not directly comparable on dollar EV alone without holding the
+forecast fixed.</caption>
+<thead>
+<tr>
+<th scope="col">Candidate (expiry DTE)</th>
+<th class="num" scope="col">Nat. cash ($)</th>
+<th class="num" scope="col">Drag ($)</th>
+<th class="num" scope="col">Max loss ($)</th>
+<th class="center" scope="col">Net <span class="math inline">\Delta</span> / <span class="math
+inline">\Theta</span> / <span class="math inline">\nu</span>
+</th>
+<th class="num" scope="col"><span class="math inline">\mathbb{E}[\Pi]</span> ($)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SPY Long call 720C (36d)</td>
+<td class="num"><span class="math inline">-1{,}808.00</span>
+</td>
+<td class="num">5.00</td>
+<td class="num">1<span>,</span>808.00</td>
+<td class="center"><span class="math inline">+49.97 / -29.88 / +89.65</span>
+</td>
+<td class="num"><span class="math inline">+2{,}211.80</span>
+</td>
+</tr>
+<tr>
+<td>SPY GP bull call 716/787C (36d)</td>
+<td class="num"><span class="math inline">-2{,}013.00</span>
+</td>
+<td class="num">6.00</td>
+<td class="num">2<span>,</span>013.00</td>
+<td class="center"><span class="math inline">+50.45 / -27.34 / +74.57</span>
+</td>
+<td class="num"><span class="math inline">+1{,}096.38</span>
+</td>
+</tr>
+<tr>
+<td>SPY Bull call 708/787C (36d)</td>
+<td class="num"><span class="math inline">-2{,}551.00</span>
+</td>
+<td class="num">22.00</td>
+<td class="num">2<span>,</span>551.00</td>
+<td class="center"><span class="math inline">+56.67 / -28.38 / +72.30</span>
+</td>
+<td class="num"><span class="math inline">+1{,}214.08</span>
+</td>
+</tr>
+<tr>
+<td>SPY Bull put 715/679P (36d)</td>
+<td class="num"><span class="math inline">+970.00</span>
+</td>
+<td class="num">11.50</td>
+<td class="num">2<span>,</span>630.00</td>
+<td class="center"><span class="math inline">+21.10 / -0.26 / -17.96</span>
+</td>
+<td class="num"><span class="math inline">+392.91</span>
+</td>
+</tr>
+<tr>
+<td>SPY Risk reversal 673P/750C (36d)</td>
+<td class="num"><span class="math inline">+400.00</span>
+</td>
+<td class="num">6.50</td>
+<td class="num">66<span>,</span>900.00</td>
+<td class="center"><span class="math inline">+44.44 / +7.68 / -0.53</span>
+</td>
+<td class="num"><span class="math inline">+1{,}997.00</span>
+</td>
+</tr>
+<tr>
+<td>SPY Put BWB 726/716/691P (36d)</td>
+<td class="num"><span class="math inline">+297.00</span>
+</td>
+<td class="num">42.00</td>
+<td class="num">1<span>,</span>203.00</td>
+<td class="center"><span class="math inline">+8.24 / +0.88 / -10.65</span>
+</td>
+<td class="num"><span class="math inline">-18.28</span>
+</td>
+</tr>
+<tr>
+<td>SPY Call diagonal 739C/716C (36/65d)</td>
+<td class="num"><span class="math inline">-1{,}926.00</span>
+</td>
+<td class="num">13.00</td>
+<td class="num">1<span>,</span>926.00</td>
+<td class="center"><span class="math inline">+22.36 / -0.18 / +38.82</span>
+</td>
+<td class="num"><span class="math inline">+5.36</span>
+</td>
+</tr>
+<tr>
+<td>SOFI CSP 12P (29d)</td>
+<td class="num"><span class="math inline">+45.00</span>
+</td>
+<td class="num">1.00</td>
+<td class="num">1<span>,</span>155.00</td>
+<td class="center"><span class="math inline">+28.01 / +1.35 / -1.24</span>
+</td>
+<td class="num"><span class="math inline">+31.29</span>
+</td>
+</tr>
+<tr>
+<td>SOFI Covered call 14C (29d)<span class="math inline">^\dagger</span>
+</td>
+<td class="num"><span class="math inline">+49.00</span>
+</td>
+<td class="num">1.00</td>
+<td class="num">1<span>,</span>259.50</td>
+<td class="center"><span class="math inline">+62.50 / +1.42 / -1.40</span>
+</td>
+<td class="num"><span class="math inline">+44.24</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Four real-market lessons emerge directly from Table <a href="#tab:sel-candidates">15.3</a>:</p>
+<ul>
+<li>
+<p><strong>Axis and Greek trade-offs across SPY bullish structures:</strong> The 720 long call
+(debit <span class="math inline">\$1{,}808.00</span>, <span class="math inline">\Delta =
++49.97</span>, <span class="math inline">\nu = +\$89.65</span>/pt) and the two bull call spreads—the
+GP-selected 716/787C (debit <span class="math inline">\$2{,}013.00</span>, <span class="math
+inline">\Delta = +50.45</span>, <span class="math inline">\nu = +\$74.57</span>/pt) and the 708/787C
+(debit <span class="math inline">\$2{,}551.00</span>, <span class="math inline">\Delta =
++56.67</span>, <span class="math inline">\nu = +\$72.30</span>/pt)—are strongly long vega and pay
+<span class="math inline">-\$27.34</span> to <span class="math inline">-\$29.88</span>/day in theta;
+they suit a view that recent 20-day turbulence (31.44% RV) persists alongside a rally. By contrast,
+the 715/679 bull put spread collects <span class="math inline">\$970.00</span> natural credit (max
+loss <span class="math inline">\$2{,}630.00</span>, breakeven <span class="math
+inline">\$705.30</span>) with short vega (<span class="math inline">\nu = -\$17.96</span>/pt), and
+steep downside skew (<span class="math inline">\mathrm{RR}_{25} = -10.750</span> pts) allows the
+673P/750C bullish risk reversal to collect a <span class="math inline">+\$400.00</span> natural
+credit with near-zero vega (<span class="math inline">\nu = -\$0.53</span>/pt) and positive carry
+(<span class="math inline">\Theta = +\$7.68</span>/day)—at the cost of <span class="math
+inline">\$66{,}900.00</span> equity-like downside risk down to <span class="math inline">S_T =
+0</span>.</p>
+</li>
+<li>
+<p><strong>Friction and surface geometry screen out weak candidates at Gate 6:</strong> On real
+quotes, two structures that look plausible in textbooks fail immediately. The SPY 726/716/691 put
+broken-wing butterfly collects <span class="math inline">\$297.00</span> natural credit versus <span
+class="math inline">\$339.00</span> at midpoint; that <span class="math inline">\$42.00</span>
+four-contract spread drag flips its executable expected P/L negative to <span class="math
+inline">-\$18.28</span> under its scenario <span class="math inline">(\mu = 0.007104, s =
+0.053279)</span>. Similarly, the SPY 36/65-day 739C/716C call diagonal pays <span class="math
+inline">\$1{,}926.00</span> natural debit, carries slightly negative theta (<span class="math
+inline">-\$0.18</span>/day), and earns only <span class="math inline">+\$5.36</span> expected P/L
+under its scenario <span class="math inline">(\mu = 0.024864, s = 0.056831)</span> conditional on
+20.4115% residual IV—far below a <span class="math inline">\$0.25</span>/share (<span class="math
+inline">\$25</span>) forecast-error reserve. Both return “no trade.”</p>
+</li>
+<li>
+<p><strong>Account equity and single-package notional interact with selection:</strong> Because SPY
+trades at <span class="math inline">\$715.685</span>, a single 100-share equity-backed package
+represents <span class="math inline">\$71{,}568.50</span> of notional—unreachable for a <span
+class="math inline">\$50{,}000</span> cash account—and even defined-risk SPY verticals risk <span
+class="math inline">\$2{,}013.00</span> to <span class="math inline">\$2{,}630.00</span> per spread,
+exceeding a 2% (<span class="math inline">\$1{,}000</span>) or 3% (<span class="math
+inline">\$1{,}500</span>) single-trade risk cap (Chapter <a href="sizing.html#ch:sizing">17</a>). On
+SOFI at SIP midpoint <span class="math inline">\$13.085</span> (Table <a
+href="chain.html#tab:real-sofi-2026-12-24">1.4</a>), one 29-day 12P cash-secured put risks <span
+class="math inline">\$1{,}155.00</span> (credit <span class="math inline">\$45.00</span>, <span
+class="math inline">\Theta = +\$1.35</span>/day, <span class="math inline">\mathbb{E}[\Pi] =
++\$31.29</span>) and one 29-day 14C covered call ties up <span class="math
+inline">\$1{,}259.50</span> net cash (option credit <span class="math inline">\$49.00</span>, max
+profit <span class="math inline">\$140.50</span>, <span class="math inline">\mathbb{E}[\Pi] =
++\$44.24</span>), though SOFI’s 25-delta wings sit outside the archived slice and its 14 call’s
+0.3750 delta exceeds a 0.35 ceiling.</p>
+</li>
+<li>
+<p><strong>Quote pricing, not summary labels, drives edge:</strong> Re-labeling the IV regime alone
+never alters an option’s executable expected value; only actual bid/ask repricing or a genuine
+change in the physical forecast shifts <span class="math inline">\mathbb{E}[\Pi]</span>. Alignment
+among directional view, realized-vs-implied surface pricing, bid/ask friction, and account-sized
+capital at risk is the core discipline of options selection.</p>
+</li>
+</ul>
+<nav class="page-turns" aria-label="Chapter navigation"><a
+href="mixed.html"><small>Previous</small>Mixed strategies (multiple axes)</a>
+<a href="execution.html"><small>Next</small>Execution from quote to fill</a>
+</nav>
+<div class="reader-download"><span>Complete book · Print edition</span><a class="button primary
+pdf-button" href="option-strategies-practical-guide.pdf" download>Download PDF · 1.19 MB</a>
+</div>
+</article>
+</div>
+</main>
+<footer class="wrap">
+<div class="footer-top">
+<a class="wordmark" href="../index.html"><img alt="" height="52" src="../assets/gauss-mark.png"
+width="52"/>
+<span><b>Gauss</b><small>WORLD TRADER</small></span></a>
+<p>Research. Validate. Execute.</p>
+<nav aria-label="Footer">
+<a href="../book.html">Book</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader">GitHub</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/docs/PROJECT_STRUCTURE.md">
+Documentation</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/LICENSE">MIT license</a>
+</nav>
+</div>
+<div class="footer-bottom"><span>© 2026 Zexun Chen</span>
+<p>For research and education. Trading involves risk.
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/DISCLAIMER.md">Read the
+disclaimer.</a>
+</p>
+</div>
+</footer>
+</body>
+</html>

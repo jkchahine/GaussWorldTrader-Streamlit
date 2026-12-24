@@ -1,0 +1,185 @@
+\chapter{Regime (state changes)}\label{ch:regime}
+\cue{Axis focus} Financial markets do not stay in one volatility or drift state: calm
+trending regimes give way abruptly to range-bound consolidation or high-variance crash
+regimes. A static strategy---such as blindly selling strangles every month or buying calls
+every week---inevitably bleeds when the market shifts into an incompatible regime. Regime
+trading adapts the \emph{choice of option structure}, the \emph{strike selection}, and the
+\emph{position size} directly to a predictive return distribution updated at each decision
+point. Following our seed framework, this chapter presents an end-to-end Gaussian Process
+(GP) regime pipeline that couples predictive quantiles with a bid/ask edge filter and
+conditional value-at-risk (CVaR) tail sizing.
+
+\section{GP regime + edge filter + tail-risk sizing}
+\cue{Position (dynamic rule)} At decision time $t$, choose a target horizon $T$ (weekly
+5--10~DTE or monthly 20--45~DTE), infer the predictive log-return distribution
+\[
+  X_{t,T} = \log(S_T / S_t) \sim \mathcal{N}(\mu_t, s_t^2), \qquad S_T = S_t e^{X_{t,T}},
+\]
+from a Gaussian Process (or comparable probabilistic state-space model) conditioned on
+recent returns, realized volatility, and surface features, and map the predicted regime to
+signed stock lots $h$ and option legs $\{n_i\}$ priced strictly at live bid/ask quotes.
+
+\cue{Payoff, extrema, and tail-risk constraint}
+For whatever candidate package $(h, \{n_i\})$ the regime mapper selects, terminal PnL obeys
+the universal single-expiry ledger \eqref{eq:pnl}:
+\[
+  \Pi(S_T) = M\left[h(S_T - S_0) + \sum_i n_i g_i(S_T) + B\right].
+\]
+Instead of relying solely on maximum loss (which can be infinite for short strangles) or
+variance (which treats upside gains identically to downside losses), position sizing
+enforces an explicit tail-risk budget using Conditional Value-at-Risk (Expected Shortfall)
+at confidence level $\alpha$ (typically $\alpha = 0.95$ or $0.99$). Writing $p = 1 - \alpha$
+and $F_{\Pi}^{-1}(u)$ for the quantile function of $\Pi$,
+\begin{equation}\label{eq:cvar-constraint}
+  \mathrm{CVaR}_\alpha(N_{\rm pkg}\,\Pi)
+  = N_{\rm pkg}\,\frac{1}{p}\int_0^{p} F_{\Pi}^{-1}(u)\,du
+  \ge -L_{\max},
+\end{equation}
+where $L_{\max} > 0$ is the maximum allowable expected shortfall in the worst $p = 1-\alpha$
+fraction of outcomes (for instance, 2--3\% of account equity per position). Unlike the
+naive conditional average $\E[\Pi \mid \Pi \le \mathrm{VaR}_\alpha(\Pi)]$, which
+overweights a point mass at the VaR cutoff (for example, a payoff with 4\% probability at
+$-\$100$ and 96\% at $\$0$ has true worst-5\% ES of $-\$80$, whereas averaging over all
+$\Pi \le 0$ gives $-\$4$), the quantile integral \eqref{eq:cvar-constraint} splits any
+boundary atom cleanly so exactly probability mass $p$ enters the tail. Whenever
+$\mathrm{CVaR}_\alpha(\Pi) < 0$, this constraint yields the integer contract ceiling
+$N_{\rm pkg} = \lfloor L_{\max} / |\mathrm{CVaR}_\alpha(\Pi)| \rfloor$.
+
+\cue{Suitability (general, theory, empirical, and execution)}
+A GP predictive distribution provides two complementary summary statistics at every step:
+\begin{enumerate}
+  \item \textbf{Directional conviction:} the probability of finishing above spot,
+  \[
+    p_{\uparrow} = \mathbb{P}(S_T > S_t) = \Phi(\mu_t / s_t).
+  \]
+  \item \textbf{Dispersion width:} predictive quantiles $q_p = S_t \exp(\mu_t + s_t z_p)$
+  (where $z_p = \Phi^{-1}(p)$) and the 10\%--90\% log-interval width
+  \[
+    W = \log(q_{0.90} / q_{0.10}) = 2 z_{0.90}\,s_t \approx 2.563\,s_t.
+  \]
+\end{enumerate}
+
+Table~\ref{tab:gp-regime-map} maps the pair $(p_{\uparrow}, W)$ together with the chain's
+IV percentile to a concrete candidate structure. Once a structure is nominated, it must
+pass the \emph{bid/ask edge filter}: expected profit computed under the GP distribution
+via \eqref{eq:ev}--\eqref{eq:lognormal-V} must exceed a minimum reserve $e_{\min}$ after
+executable spreads and fees. For a long call, $V_c^{\rm GP}(K) - C_a(K, T) \ge e_{\min}$;
+for a bull call spread, $[V_c^{\rm GP}(K_1) - V_c^{\rm GP}(K_2)] - [C_a(K_1) - C_b(K_2)]
+\ge e_{\min}$. If no candidate passes both the regime screen and the edge filter---or if
+risk sizing rounds down to zero affordable contracts---hold cash; no trade is a valid
+regime decision.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}l l l X@{}}
+\toprule
+Direction $|p_{\uparrow} - 0.5|$ & Width $W$ vs implied & IV regime & Nominated structure \& strike mapping \\
+\midrule
+Strong ($p_{\uparrow} \ge 0.60$) & Small / Mod.\ ($W \le W_{\rm imp}$) & Low--High &
+Bull put spread (high IV) or bull call spread ($K_1 \approx S_0, K_2 \approx q_{0.80}$--$q_{0.90}$) for lower debit/max loss. \\
+Strong ($p_{\uparrow} \ge 0.60$) & Large ($W > W_{\rm imp}$) & Low &
+Long call near $S_0$ or call backspread (uncapped right tail). \\
+Strong ($p_{\uparrow} \le 0.40$) & Moderate / Large & Low--Mid &
+Bear put spread ($K_1 \approx S_0$, $K_2 \approx q_{0.10}$--$q_{0.20}$) or long put. \\
+Neutral ($|p_{\uparrow}-0.5| < 0.10$) & Small ($W < W_{\rm imp}$) & High ($\mathrm{IVP}>60$) &
+Short strangle or iron condor: short strikes near $q_{0.10}, q_{0.90}$. \\
+Neutral ($|p_{\uparrow}-0.5| < 0.10$) & Large ($W > W_{\rm imp}$) & Low ($\mathrm{IVP}<40$) &
+Long straddle ($K \approx S_0$) or long strangle. \\
+\bottomrule
+\end{tabularx}
+\caption{Mapping GP predictive direction ($p_{\uparrow}$), dispersion width ($W$), and
+chain IV percentile to candidate structures and quantile-anchored strikes.}
+\label{tab:gp-regime-map}
+\end{table}
+
+Empirically, require $|p_{\uparrow} - 0.5| \ge 0.10$ before taking a directional bet, and
+match volatility-driven structures to the gap between predicted width $W$ and implied width
+$W_{\rm imp} = 2.563\,\sigma_{\rm ATM}\sqrt{T}$ (sell neutral short-vol premium only when
+$W < W_{\rm imp}$ and IVP is high; buy uncapped long convexity such as straddles,
+strangles, outright calls, or backspreads only when $W > W_{\rm imp}$ and IVP is low).
+Directional vertical spreads are an explicit exception: when strong directional conviction
+($p_{\uparrow} \ge 0.60$) meets narrow width ($W \le W_{\rm imp}$), Table~\ref{tab:gp-regime-map}
+and the worked example below allow a defined-risk bull call spread (despite its modest
+positive entry gamma) whenever executable EV and lower debit/max loss favor it over a bull
+put spread. For execution, round quantile targets ($q_{0.10}$--$q_{0.20}$ and
+$q_{0.80}$--$q_{0.90}$) to the nearest liquid listed strikes, screen out wide spreads or
+zero bids, and submit an MLEG limit order near mid.
+
+\cue{Vol-aware note} A GP regime model naturally separates \emph{epistemic uncertainty}
+(how confident the model is about the current state, inflating $s_t$ when market inputs
+move far from recent training observations) from \emph{aleatoric volatility}. Whenever the
+GP widens $s_t$ during a structural break, the regime mapper automatically backs off short
+premium and pivots to defined-risk or convex structures---exactly when naive static
+short-vol rules blow up.
+
+\cue{Chain checklist} Verify synchronized spot and chain timestamps, check implied width
+$W_{\rm imp} = 2.563\,\sigma_{\rm ATM}\sqrt{T}$ against GP width $W$, confirm that listed
+strikes nearest to $(q_{0.10}, q_{0.50}, q_{0.90})$ pass spread and OI screens, verify
+executable $\E[\Pi] \ge 100 e_{\min}$, and compute stressed $\mathrm{CVaR}_{0.95}$ under
+both the base GP $s_t$ and a $1.5\times$ volatility shock.
+
+\cue{Worked example (scenario inputs on archived SPY quotes)}
+The 25~Nov~2026 15:30~ET archive introduced in Chapter~\ref{ch:chain} contains \emph{no}
+fitted Gaussian Process signals or IV percentile history; the predictive parameters below
+are scenario assumptions used to walk the complete mapping, edge-filter, and sizing
+pipeline on real 36-day SPY OPRA quotes (SIP midpoint $S_0 = \$715.685$, ATM mean IV
+$22.62\%$, 36-day horizon ATM volatility $\sigma_{\rm ATM}\sqrt{36/365} = 0.071039$).
+
+Suppose the scenario specifies a 36-day bullish, low-dispersion log-return distribution
+with $\mu_t = 0.039072$ and $s_t = 0.053279$ (physical mean spot $F = \$745.2584$). Its
+regime indicators are
+\begin{align*}
+  p_{\uparrow} &= 76.83\%, \\
+  q_{0.10} &= \$695.08, \qquad
+  q_{0.50} = \$744.20, \qquad
+  q_{0.90} = \$796.79.
+\end{align*}
+Because $p_{\uparrow} = 76.83\% \ge 60\%$ and the scenario log-return standard deviation
+$s_t = 0.053279$ is strictly narrower than the chain's 36-day implied horizon volatility
+$0.071039$ (so $W < W_{\rm imp}$), Table~\ref{tab:gp-regime-map} nominates a bull call
+spread anchored near spot ($K_1 = 716$) with the short strike nearest $q_{0.90} = \$796.79$.
+In the full archived SPY 2026-12-31 chain, the highest listed strike nearest $\$796.79$ is
+$K_2 = 787$ (beyond the condensed rows of Table~\ref{tab:real-spy-2026-12-31}, which stop
+at $785$). Buy one 36-day 716 call (\texttt{SPY261231C00716000}, ask $C_a = \$20.49$, bid
+$\$20.39$, mid $\$20.440$, $\Delta = 0.5333$, vendor IV $21.48\%$, spread $0.49\%$, size
+$45 \times 80$, quote age $1.34$\,s) and sell one 36-day 787 call
+(\texttt{SPY261231C00787000}, bid $C_b = \$0.36$, ask $\$0.38$, mid $\$0.370$,
+$\Delta = 0.0288$, vendor IV $15.10\%$, spread $5.41\%$, size $276 \times 276$, quote age
+$1.60$\,s). Executable net debit is $D = 20.49 - 0.36 = \$20.13$ ($\$2{,}013.00$; mid
+$\$20.07$ or $\$2{,}007.00$, spread drag $\$6.00$), equal to $28.35\%$ of the $\$71$
+strike width.
+
+Now inspect the bid/ask edge filter leg by leg via \eqref{eq:lognormal-V}:
+$V_c^{\rm GP}(716) = \$34.3472$/share and $V_c^{\rm GP}(787) = \$3.2534$/share. The long
+716 call carries standalone EV $+\$1{,}385.72$, while selling the far-OTM 787 call at
+$\$0.36$ gives up $-\$289.34$ of right-tail EV. Notice how the nearest quoted wing to the
+90th-percentile target ($\$796.79$)---at $\$787$, its actual physical percentile under the
+stated GP distribution is $85.30\%$---behaves differently from a compact synthetic spread:
+because the 787 call sits deep out of
+the money ($\Delta = 0.0288$, bid $\$0.36$, $5.41\%$ relative spread), selling it reduces
+debit by only $\$36$ (from $\$2{,}049.00$ to $\$2{,}013.00$) and trims vega only modestly
+(from $+\$89.34$/pt on the naked 716 call to $+\$74.57$/pt), leaving net expected profit
+\[
+  \E[\Pi] = 100(34.3472 - 3.2534 - 20.13) = +\$1{,}096.38\text{ per spread}
+\]
+(an executable edge of $+\$10.96$/share, well above a $\$0.25$/share reserve). Maximum
+profit is $+\$5{,}087.00$ at $S_T \ge 787$, maximum loss is $-\$2{,}013.00$ at
+$S_T \le 716$, and executable breakeven is $\$736.13$. Entry Greeks are $\Delta = +50.45$
+sh, $\Gamma = +0.63$ sh/\$, $\Theta_{\rm day} = -\$27.34$/day, $\nu_{\rm pt} = +\$74.57$/pt,
+and $\rho = +\$33.63$/pt.
+
+Finally, apply CVaR and Kelly sizing---where real SPY contract notional produces a
+decisive operational rejection. Because
+$\mathbb{P}(S_T \le 716) > \mathbb{P}(S_T \le 715.685) = 1 - p_{\uparrow} = 23.17\% > 5\%$,
+the entire worst 5\% tail realizes maximum loss, so
+$\mathrm{VaR}_{0.95} = \mathrm{CVaR}_{0.95} = -\$2{,}013.00$. Even though unconstrained
+exact Kelly on this $\$2{,}013.00$ unit risk is $38.72\%$ (quarter Kelly $9.68\%$), a
+$\$50{,}000$ account enforcing a hard 2\% loss cap ($L_{\max} = \$1{,}000$) computes
+$\lfloor 1{,}000 / 2{,}013 \rfloor = \mathbf{0}$ spreads via \eqref{eq:cvar-constraint}.
+Never round up to one contract: at SPY's $\$716$ share price, a single 100-share ATM bull
+call spread risks more than twice the $\$1{,}000$ cap, so the pipeline holds cash (or
+narrows the spread / moves to a smaller-notional underlying) despite strong positive EV.
+
+\paychart[xmin=608,xmax=824,xtick={625,650,675,700,725,750,775,800}]{SPY horizon spot (USD)}{%
+  (608.000000,-2013.00)(716.000000,-2013.00)(736.130000,-0.00)(787.000000,5087.00)(824.000000,5087.00)}

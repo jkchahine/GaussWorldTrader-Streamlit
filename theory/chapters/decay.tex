@@ -1,0 +1,258 @@
+\chapter{Time decay (theta)}\label{ch:decay}
+\cue{Axis focus} Time-decay strategies monetize the erosion of extrinsic option value in
+exchange for bearing equity-like downside exposure or capping upside appreciation. Unlike
+delta-neutral short straddles, the three income structures in this chapter---covered call,
+cash-secured put, and the wheel---are explicitly long equity delta. They earn positive
+theta when spot drifts moderately higher or stays range-bound, and suffer losses identical
+to cushioned stock ownership during sharp sell-offs. Because all three structures center on
+equity ownership or physical share assignment, every worked example in this chapter uses
+the 25 Nov 2026 15:30 ET archived 29-day SOFI chain (Table~\ref{tab:real-sofi-2026-12-24},
+introduced in Chapter~\ref{ch:chain}; stock legs use the SIP midpoint $\$13.085$ proxy,
+since the archive records no stock bid/ask or depth, before fees, carry, and dividends).
+See Chapter~\ref{ch:volatility} for neutral short-vol trades and Chapter~\ref{ch:mixed} for
+defined-risk iron structures.
+
+\begin{table}[ht]
+\centering
+\scriptsize\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{@{}l l l l r r@{}}
+\toprule
+Strategy & Position & Max profit & Max loss & Example & BE \\
+\midrule
+Covered call & Stock + short $C(K_c)$ & $100(K_c{-}S_0{+}C_b)$ & $-100(S_0{-}C_b)$ & $14C, C_b{=}0.49$ & 12.595 \\
+Cash-sec.\ put & Short $P(K)$ + cash & $100 P_b$ & $-100(K{-}P_b)$ & $12P, P_b{=}0.45$ & 11.55 \\
+Wheel (cond.)* & CSP $K_p \to$ CC $K_c$ & $100(K_c{-}K_p{+}P_b{+}C_b)$ & $-100(K_p{-}P_b{-}C_b)$ & $12P \to 14C$ & 11.06 \\
+\bottomrule
+\end{tabular}
+\caption{Theta-oriented equity-income strategies priced from the 25 Nov 2026 15:30 ET
+archived SOFI 2026-12-24 chain (29 DTE, Table~\ref{tab:real-sofi-2026-12-24}; stock legs
+use the SIP midpoint \$13.085 proxy). All maxima and minima hold at $S_T \ge 0$. *The wheel
+assigned branch is a conditional proxy reusing the same-minute 29-day 14 call bid
+(\$0.49); no future quote or assignment fill is observed.}
+\label{tab:decay-summary}
+\end{table}
+
+\section{Covered call}
+\cue{Position} Hold 100 shares of stock purchased at $S_0$ ($h = +1$) and sell one call at
+strike $K_c \ge S_0$ ($n_c = -1$), collecting $B = +C_b(K_c, T)$ ($100 C_b$ dollars).
+
+\cue{Payoff, extrema, and breakeven} At expiration,
+\[
+  \Pi_{\rm CC}(S_T) = 100(S_T - S_0) - 100(S_T - K_c)^+ + 100 C_b(K_c, T).
+\]
+For $S_T \ge K_c$, shares are called away at $K_c$, capping profit at
+$\Pi_{\max} = 100(K_c - S_0 + C_b)$. On the downside, the premium cushions stock losses by
+$C_b$ per share, giving maximum loss $\Pi_{\min} = -100(S_0 - C_b)$ at $S_T = 0$. The
+executable breakeven is $S_{\rm BE} = S_0 - C_b$.
+
+\cue{Suitability (general, theory, empirical, and execution)}
+A covered call suits a mildly bullish or neutral investor who wants to own the underlying
+and is willing to sell upside above $K_c$ in exchange for upfront income. Expected profit is
+\[
+  \E[\Pi_{\rm CC}] = 100(F - S_0) - 100\,V_c(K_c) + 100\,C_b(K_c, T).
+\]
+Notice the exact decomposition: the call overlay improves expected return over holding
+stock alone if and only if $C_b(K_c, T) > V_c(K_c)$ after execution friction. Selling
+underpriced calls simply gives away right-tail equity returns for less than fair value.
+Empirically, look for an expected stock return of $0\%$ to $+8\%$ over the option horizon
+while IV percentile exceeds 50 (or IV exceeds forecasted realized volatility). Execute by
+selling calls at $1.05 S_0$ to $1.15 S_0$ ($\Delta \in [0.20, 0.35]$) with 21--45 DTE using
+limit orders near mid (or a single buy-write MLEG order if opening stock and call together).
+
+\cue{Vol-aware note} Because equity skew depresses OTM call IV relative to ATM and puts
+(in Table~\ref{tab:real-sofi-2026-12-24}, the 29-day SOFI 14 call carries $56.94\%$
+archived IV and $57.36\%$ zero-carry bid IV versus $61.08\%$ mean ATM IV and $65.14\%$ on
+the 12 put), far-OTM covered calls can offer poor compensation for capping upside during
+low-IV regimes. Covered calls work best when overall IV percentile is elevated or when
+upside call skew flattens during a rally.
+
+\cue{Chain checklist} Check stock bid/ask liquidity (unobserved in the archive, which
+provides only the SIP midpoint $\$13.085$), live call bid size $Q_b$ ($81$ contracts on
+the 29-day SOFI 14 call), quote age ($8.25\text{ s}$, exceeding a 5-second screen),
+relative spread $(C_a-C_b)/C_m$ ($4.00\%$), upcoming ex-dividend dates (short ITM calls
+face early assignment whenever immediate exercise value $S^- - K$ exceeds the call's full
+post-dividend continuation value $C^{\rm Eur}(S^- - D_{\rm div}, K, \tau)$, equivalently
+$D_{\rm div} \ge P^{\rm Eur}(S^- - D_{\rm div}, K, \tau) + K(1 - e^{-r\tau})$ for
+$r \ge 0$ with no subsequent dividends; never compare $D_{\rm div}$ merely with
+post-dividend call extrinsic value, which fails when the dividend pushes the call out of
+the money---for example, at $S^- = 100.20, K = 100, D_{\rm div} = 1.20$, 7 DTE, 20\% IV,
+and zero rates, continuation value is $\$0.67$ versus $\$0.20$ from exercise, so exercise
+is suboptimal; see Chapter~\ref{ch:life}), upcoming earnings, and whether the call credit
+meets your minimum annualized yield hurdle.
+
+\cue{Worked example} Buy 100 shares of SOFI at the SIP midpoint proxy $S_0 = \$13.085$ and
+sell one 29-day 14 call (\texttt{SOFI261224C00014000}) from
+Table~\ref{tab:real-sofi-2026-12-24} at $C_b = 0.49$ ($C_a = 0.51$, mid $0.500$, spread
+drag $\$1.00$, relative spread $4.00\%$, displayed size $81 \times 30$, quote age
+$8.25\text{ s}$, archived IV $56.94\%$, $\Delta = 0.3750$). Note the real-chain caveat:
+$\$14$ is the highest listed call in the archived 29-day slice, and its $0.3750$ delta
+exceeds the preferred $0.35$ ceiling. Natural option cash is $+\$49.00$ ($+\$50.00$ at
+mid), bringing net entry cash including shares to $-\$1{,}259.50$ ($-\$1{,}258.50$ at mid).
+Maximum profit is capped at $100(14 - 13.085 + 0.49) = +\$140.50$ for $S_T \ge 14$;
+maximum loss at $S_T = 0$ is $-\$1{,}259.50$; executable breakeven is $\$12.595$. Entry
+Greeks are $\Delta = +62.50$ sh, $\Gamma = -18.05$ sh/\$, $\Theta_{\rm day} = +\$1.42$/day,
+and $\nu_{\rm pt} = -\$1.40$/pt. Under a mildly bullish 29-day scenario
+($\mu = 0.025825, s = 0.129126$), $F = 13.5397$ and $V_c(14) = 0.5023$, so total
+$\E[\Pi_{\rm CC}] = +\$44.24$---notice a telling real-data contrast: because the $\$0.49$
+bid sits just below $V_c(14) = 0.5023$, the short call leg itself contributes $-\$1.23$
+in expected value, meaning all of the package's expected gain comes from equity drift
+rather than positive call-selling edge at natural bid!
+
+\paychart[xmin=11,xmax=16,xtick={11,12,13,14,15,16}]{SOFI horizon spot (USD)}{%
+  (11.000000,-159.50)(12.595000,-0.00)(14.000000,140.50)(16.000000,140.50)}
+
+\section{Cash-secured put}
+\cue{Position} Sell one put at strike $K \le S_0$ ($h=0, n_p=-1$), collecting
+$B = +P_b(K, T)$ ($100 P_b$ dollars), while holding $100 K$ (or $100(K - P_b)$ net of
+premium) in unencumbered cash to fund potential share assignment.
+
+\cue{Payoff, extrema, and breakeven} At expiration,
+\[
+  \Pi_{\rm CSP}(S_T) = -100(K - S_T)^+ + 100 P_b(K, T).
+\]
+If $S_T \ge K$, the put expires worthless and profit is capped at $\Pi_{\max} = +100 P_b$.
+If $S_T < K$, the seller is assigned 100 shares at $K$ for an effective net purchase basis
+of $K - P_b$, yielding maximum loss $\Pi_{\min} = -100(K - P_b)$ at $S_T = 0$. Executable
+breakeven is $S_{\rm BE} = K - P_b$.
+
+\cue{Synthetic equivalence} By put--call parity at zero carry, a cash-secured put at
+strike $K$ produces the exact same terminal payoff profile as a covered call at strike $K$.
+In practice, cash-secured puts often enjoy two advantages: they require only one option
+ticket (saving stock commissions and spread) and they earn interest on the reserved cash
+collateral when risk-free rates are positive, while equity downside skew often quotes
+higher implied volatility on OTM puts than on equidistant OTM calls.
+
+\cue{Suitability (general, theory, empirical, and execution)}
+A cash-secured put suits a mildly bullish or neutral investor willing to acquire the stock
+at an effective discount $K - P_b$. Expected profit is
+\[
+  \E[\Pi_{\rm CSP}] = -100\,V_p(K) + 100\,P_b(K, T),
+\]
+requiring $P_b(K, T) > V_p(K)$ after frictions. Empirically, deploy when expected drawdown
+is modest (under 5--8\%) and IV percentile exceeds 60. Execute at $K \approx 0.90 S_0$ to
+$0.95 S_0$ ($|\Delta| \in [0.20, 0.30]$)---or at the ATM strike when targeting immediate
+entry or high credit---with 20--45 DTE, seeking 1--3\% of $S_0$ in credit via a limit order
+near mid.
+
+\cue{Vol-aware note} Cash-secured puts directly harvest both high IV percentile and steep
+downside skew. In Table~\ref{tab:real-sofi-2026-12-24}, the 29-day SOFI 12 put carries
+$65.14\%$ archived IV ($63.17\%$ zero-carry bid IV) versus $56.94\%$ on the 14 call
+($57.36\%$ bid IV) and $61.08\%$ mean ATM IV. Avoid selling puts into deteriorating
+fundamental catalysts where downside gap risk overwhelms collected premium.
+
+\cue{Chain checklist} Verify live put bid size $Q_b$ ($75$ contracts on the 29-day SOFI 12
+put), quote age ($9.88\text{ s}$ here, the stalest quote in the 29-day SOFI slice and well
+above a 5-second active-option screen), relative spread $(P_a - P_b)/P_m$ ($4.35\%$), put
+IV versus realized volatility, available cash collateral $100K$, earnings date, and whether
+cash collateral earns money-market yield in the account.
+
+\cue{Worked example} Sell one 29-day SOFI 12 put (\texttt{SOFI261224P00012000}) from
+Table~\ref{tab:real-sofi-2026-12-24} at $P_b = 0.45$ ($P_a = 0.47$, mid $0.460$, spread
+drag $\$1.00$, relative spread $4.35\%$, displayed size $75 \times 257$, quote age
+$9.88\text{ s}$, archived IV $65.14\%$, $\Delta = -0.2801$; $\$1{,}200$ gross cash
+secured). Three real-chain screening notes apply: $\$12$ is the lowest listed strike in
+the archived 29-day slice, its $9.88\text{ s}$ quote age exceeds a 5-second freshness
+screen, and the $\$0.45$ bid exceeds the preferred 1--3\% of spot credit range (it equals
+$3.75\%$ of the $\$12$ strike, reflecting SOFI's elevated $65.14\%$ put IV). Maximum
+profit is $+\$45.00$ ($+\$46.00$ at mid) for $S_T \ge 12$; maximum loss at $S_T = 0$ is
+$-\$1{,}155.00$; executable breakeven is $\$11.55$. Entry Greeks are $\Delta = +28.01$ sh,
+$\Gamma = -14.01$ sh/\$, $\Theta_{\rm day} = +\$1.35$/day, and $\nu_{\rm pt} = -\$1.24$/pt.
+Under the 29-day scenario ($\mu = 0.034434, s = 0.129126$), $F = 13.6568$ and
+$V_p(12) = 0.1371$, giving $\E[\Pi_{\rm CSP}] = 100(0.45 - 0.1371) = +\$31.29$ at the bid.
+
+\paychart[xmin=11,xmax=16,xtick={11,12,13,14,15,16}]{SOFI horizon spot (USD)}{%
+  (11.000000,-55.00)(11.550000,0.00)(12.000000,45.00)(16.000000,45.00)}
+
+\section{Wheel strategy}
+\cue{Position} The wheel is a two-phase stateful income cycle that alternates between a
+cash-secured put and a covered call:
+\begin{enumerate}
+  \item \textbf{Phase 1 (CSP):} Sell a cash-secured put at $K_p$, collecting
+  $P_b(K_p, T_1)$. If $S_{T_1} \ge K_p$, keep $+100 P_b$ and repeat Phase 1.
+  \item \textbf{Phase 2 (CC, conditional on assignment):} If assigned 100 shares at $K_p$
+  (effective cumulative basis $K_p - P_b$), sell a covered call at $K_c$ for the next
+  cycle, collecting $C_b^{(2)}(K_c, T_2)$. If called away at $K_c$, return to Phase 1.
+\end{enumerate}
+
+\cue{Payoff, extrema, and breakeven} If unassigned in Phase 1, cycle profit is simply
+$+100 P_b$. Conditional on assignment in Phase 1 and holding through Phase 2 expiration
+$T_2$, cumulative dollar profit across both legs is
+\[
+  \Pi_{\rm Wheel}(S_{T_2}) = 100\big(S_{T_2} - (K_p - P_b)\big)
+  - 100(S_{T_2} - K_c)^+ + 100 C_b^{(2)}.
+\]
+Maximum cumulative profit (for $S_{T_2} \ge K_c$) is
+$\Pi_{\max} = 100(K_c - K_p + P_b + C_b^{(2)})$. Maximum cumulative loss (at
+$S_{T_2} = 0$) is $\Pi_{\min} = -100(K_p - P_b - C_b^{(2)})$. Executable cumulative
+breakeven is $S_{\rm BE} = K_p - P_b - C_b^{(2)}$.
+
+\cue{Suitability (general, theory, empirical, and execution)}
+The wheel suits patient equity investors who are genuinely comfortable owning the
+underlying through drawdowns and want systematic premium harvesting in both cash and
+stock phases. Selling rich options in both legs ($P_b(K_p) > V_p^{(1)}(K_p)$ and
+$C_b^{(2)}(K_c) > V_c^{(2)}(K_c)$) helps, though neither condition is individually
+necessary for positive cycle expected profit because equity drift and aggregate cashflows
+jointly determine the sign. At Phase 1 entry, the future call bid $C_b^{(2)}$ and chosen
+strike $K_c$ are random: unconditional cycle EV averages the Phase 2 payoff across
+assignment states (including the Phase 2 strike rule and market quotes) and combines that
+branch with the unassigned $+100 P_b$ outcome. Once Phase 1 assignment has occurred and
+Phase 2 call terms $(K_c, C_b^{(2)})$ are known, conditional expected cumulative PnL is
+\[
+  \E[\Pi_{\rm Wheel} \mid \text{assigned},\, K_c,\, C_b^{(2)}]
+  = 100\big(F^{(2)} - (K_p - P_b)\big)
+  - 100\,V_c^{(2)}(K_c) + 100\,C_b^{(2)}.
+\]
+Empirically, run the wheel only on fundamentally sound underlyings with modest expected
+drawdowns (5--10\%) and IV percentile above 60. Execute Phase 1 puts at $0.90 S_0$ to
+$0.95 S_0$ (20--45 DTE) and Phase 2 calls at $1.05 S_0$ to $1.15 S_0$. After a drawdown,
+beware selling a Phase 2 call whose strike \emph{plus} call credit falls below your
+put-adjusted basis ($K_c + C_b^{(2)} < K_p - P_b$), which locks in a net loss if called
+away; by contrast, a call struck slightly below your put-adjusted basis (for instance,
+below $\$11.55$ in the SOFI cycle below) can still net a profit if called away whenever
+$K_c + C_b^{(2)} > K_p - P_b$.
+
+\cue{Vol-aware note} The wheel harvests high put IV on the way in and elevated call IV
+after a sell-off or volatility surge. Its hidden trap is \emph{path dependence}: if SOFI
+drops sharply below the $\$12$ put strike during Phase 1 (say into the single digits), an
+out-of-the-money $\$14$ call in Phase 2 will pay virtually nothing, forcing you either to
+accept tiny credits near your $\$11.55$ basis or to wait for a recovery.
+
+\cue{Chain checklist} Check full underlying liquidity, put and call bid spreads and quote
+ages across multiple strikes, earnings calendar before each cycle roll, cash reserve
+$100 K_p$, and dividend dates during the stock-holding phase.
+
+\cue{Worked example} Because a full wheel cycle requires a \emph{future} option quote
+after assignment, the archived single-minute SOFI snapshot can ground Phase 1 directly and
+Phase 2 only as an \emph{explicitly conditional proxy}.
+\begin{itemize}
+  \item \textbf{Phase 1 (observed CSP):} Sell one 29-day SOFI 12 put
+  (\texttt{SOFI261224P00012000}) from Table~\ref{tab:real-sofi-2026-12-24} at $P_b = 0.45$
+  (mid $0.460$, quote age $9.88\text{ s}$, size $75 \times 257$, spread $4.35\%$, IV
+  $65.14\%$, $\Delta = -0.2801$). If unassigned, Phase 1 finishes with $+\$45.00$.
+  Phase 1 entry Greeks are $\Delta = +28.01$ sh, $\Gamma = -14.01$ sh/\$,
+  $\Theta_{\rm day} = +\$1.35$/day, and $\nu_{\rm pt} = -\$1.24$/pt.
+  \item \textbf{Phase 2 (conditional assigned branch proxy):} Assume assignment of 100
+  shares at $\$12.00$ (put-adjusted effective basis $\$11.55$), followed by a recovery to
+  the sampled $\$13.085$ spot and an identical fresh 29-day call market proxied by the
+  same-minute 14 call quote (\texttt{SOFI261224C00014000} identifies the historical proxy,
+  not a future order): sell one 14 call at $C_b^{(2)} = 0.49$ (mid $0.500$, quote age
+  $8.25\text{ s}$, size $81 \times 30$, spread $4.00\%$, IV $56.94\%$, $\Delta = 0.3750$,
+  above the preferred $0.35$ delta ceiling). Phase 2 entry Greeks---reported separately
+  from Phase 1, since the two phases never coexist---are $\Delta = +62.50$ sh,
+  $\Gamma = -18.05$ sh/\$, $\Theta_{\rm day} = +\$1.42$/day, and
+  $\nu_{\rm pt} = -\$1.40$/pt.
+\end{itemize}
+No second fill, future quote, assignment event, or unconditional cycle EV is observed in
+the archive. Conditional on assignment and the proxy call quote, cumulative option credit
+is $+\$94.00$ natural ($+\$96.00$ at mid, spread drag $\$2.00$), net cumulative cash
+including the 100 assigned shares at $\$12.00$ is $-\$1{,}106.00$ ($-\$1{,}104.00$ at mid),
+cumulative maximum profit for $S_{T_2} \ge 14$ is
+$100(14 - 12 + 0.45 + 0.49) = +\$294.00$, cumulative maximum loss at $S_{T_2} = 0$ is
+$-\$1{,}106.00$, and cumulative executable breakeven is $\$11.06$. Under a Phase 2
+scenario ($\mu = 0.025825, s = 0.137734$) starting from the assumed recovery to
+$\$13.085$, $F^{(2)} = 13.5553$ and $V_c^{(2)}(14) = 0.5547$ (a standalone Phase 2 call
+leg EV of $-\$6.47$ at the $\$0.49$ bid), giving conditional cumulative
+$\E[\Pi_{\rm Wheel} \mid \text{assigned},\, K_c,\, C_b^{(2)}] = +\$194.05$.
+
+\paychart[xmin=11,xmax=16,xtick={11,12,13,14,15,16}]{SOFI horizon spot (USD)}{%
+  (11.000000,-6.00)(11.060000,0.00)(14.000000,294.00)(16.000000,294.00)}

@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#183448">
+<title>Volatility (variance) · Option Strategies from the Chain</title>
+<meta name="description" content="Volatility (variance). Executable prices, volatility and risk. A
+practical guide by Zexun Chen.">
+<link rel="icon" href="../assets/gauss-mark.png" type="image/png">
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../styles.css">
+<script defer src="../menu.js"></script>
+<script defer src="../vendor/katex/katex.min.js"></script>
+<script defer src="../book.js"></script>
+</head>
+<body class="book-reader">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap nav-row">
+<a aria-label="Gauss World Trader home" class="wordmark" href="../index.html"><img alt=""
+height="52" src="../assets/gauss-mark.png" width="52"/><span><b>Gauss</b><small>WORLD
+TRADER</small></span></a>
+<button aria-controls="navigation" aria-expanded="false" class="menu-button">Menu</button>
+<nav aria-label="Main navigation" id="navigation">
+<a href="../index.html#workspace">Workspace</a>
+<a href="../index.html#workflow">Workflow</a>
+<a href="../index.html#strategies">Strategies</a>
+<a aria-current="location" href="../book.html">Book</a>
+<a class="repo-link" href="https://github.com/Magica-Chen/GaussWorldTrader">View on GitHub <span
+aria-hidden="true">↗</span></a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="reader-grid wrap">
+<aside class="reader-rail"><details class="reader-contents" open>
+<summary>Contents</summary>
+<nav aria-label="Book contents">
+<a class="contents-home" href="../book.html#contents">Full table of contents</a>
+<p>In this chapter</p>
+<ul class="section-links">
+<li><a href="#long-straddle">Long straddle</a>
+</li>
+<li><a href="#short-straddle">Short straddle</a>
+</li>
+<li><a href="#long-strangle">Long strangle</a>
+</li>
+<li><a href="#short-strangle">Short strangle</a>
+</li>
+</ul>
+<p>Strategies by axis</p>
+<ul class="chapter-links">
+<li><a href="direction.html"><span>5</span>Direction (mean return)</a>
+</li>
+<li><a href="volatility.html" aria-current="page"><span>6</span>Volatility (variance)</a>
+</li>
+<li><a href="decay.html"><span>7</span>Time decay (theta)</a>
+</li>
+<li><a href="skew.html"><span>8</span>Skew (asymmetry)</a>
+</li>
+<li><a href="events.html"><span>9</span>Events (discrete shocks)</a>
+</li>
+<li><a href="convexity.html"><span>10</span>Convexity (tail risk)</a>
+</li>
+<li><a href="relative.html"><span>11</span>Relative value (mispricing)</a>
+</li>
+<li><a href="regime.html"><span>12</span>Regime (state changes)</a>
+</li>
+<li><a href="microstructure.html"><span>13</span>Microstructure (frictions)</a>
+</li>
+<li><a href="mixed.html"><span>14</span>Mixed strategies (multiple axes)</a>
+</li>
+</ul>
+</nav></details></aside>
+<article class="chapter-text">
+<div class="reader-toolbar"><a class="reader-back" href="../book.html">Option Strategies from the
+Chain</a>
+<a class="button primary pdf-button" href="option-strategies-practical-guide.pdf" download>Download
+PDF · 1.19 MB</a>
+</div>
+<p class="chapter-label">Chapter 6 <span> / </span> Strategies by axis</p>
+<h1 id="ch:volatility">Volatility (variance)</h1>
+<p><strong class="cue">Axis focus</strong> Volatility strategies target the second moment of the
+return distribution—dispersion and implied volatility—while beginning near delta neutrality. An
+important distinction separates the two ways desks trade volatility: dynamically delta-hedged
+structures harvest <em>realized path variance</em> over time (on our 25 Nov 2026 15:30 ET archived
+SPY 36-day chain from Chapter <a href="chain.html#ch:chain">1</a>, the ATM 716 straddle’s gamma of
+<span class="math inline">1.560</span> shares/$ and daily theta of <span class="math
+inline">-\$56.20</span> imply a delta-hedged one-day breakeven move of <span class="math
+inline">\$8.488</span>), whereas the unhedged expiry straddles and strangles plotted in this chapter
+depend at expiration solely on terminal intrinsic payoff—<span class="math inline">|S_T - K|</span>
+per share for a straddle and <span class="math inline">(K_p - S_T)^+ + (S_T - K_c)^+</span> per
+share for a two-strike strangle (for instance, the SPY 673/750 strangle settles for <span
+class="math inline">\$0</span> intrinsic value at <span class="math inline">S_T = 716</span>). A
+violent round-trip path <span class="math inline">716 \to 780 \to 716</span> generates high realized
+variance yet still settles at <span class="math inline">-\$4{,}065.00</span> on an unhedged long 716
+straddle and <span class="math inline">+\$4{,}039.00</span> on an unhedged short 716 straddle. Held
+to expiration, an unhedged long-vol package profits strictly outside its breakeven band and an
+unhedged short-vol package profits strictly inside its breakeven band regardless of the intervening
+IV path; before expiration, IV expansion boosts long-vol marks while IV compression accelerates
+short-vol mark-to-market gains.</p>
+<p>The archived SPY snapshot also illustrates why volatility regime checks must compare both short
+and long realized-volatility windows against the implied term structure: through 24 Nov 2026, SPY
+20-session realized volatility stood at <span class="math inline">31.44\%</span> versus a 36-day ATM
+IV of <span class="math inline">22.62\%</span> (a <em>negative</em> trailing short-window VRP proxy
+of <span class="math inline">0.2262^2 - 0.31435^2 = -0.04765</span> annualized variance, though the
+prospective 36-day VRP cannot be signed from lagged returns alone), whereas 60-session realized
+volatility stood at <span class="math inline">19.99\%</span> versus a 65-day ATM IV of <span
+class="math inline">21.84\%</span> (Table <a href="chain.html#tab:real-spy-2027-01-29">1.3</a>),
+with the ATM curve in mild backwardation (implied forward IV <span class="math
+inline">20.843\%</span>). This chapter examines the four canonical pure volatility structures on the
+36-day SPY chain: long and short straddles, and long and short strangles. Defined-risk
+short-volatility variants (iron condors and iron butterflies) appear in Chapter <a
+href="mixed.html#ch:mixed">14</a>, and binary event volatility trades appear in Chapter <a
+href="events.html#ch:events">9</a>.</p>
+<div aria-labelledby="tab:vol-summary-caption" class="table-scroll" id="tab:vol-summary"
+role="region" tabindex="0">
+<table>
+<caption id="tab:vol-summary-caption">Table 6.1. Pure volatility structures priced from the 25 Nov
+2026 15:30 ET archived SPY 2026-12-31 chain (36 DTE, SIP mid $715.685; summarized in Table <a
+href="chain.html#tab:real-spy-2026-12-31">1.2</a>, with strikes 673, 667, and 752 taken from the
+full archived slice). *Downside extrema at <span class="math inline">S_T=0</span> are strictly
+bounded because <span class="math inline">S_T \ge 0</span>: <span class="math
+inline">+100(K-D)</span> (long straddle), <span class="math inline">-100(K-\mathrm{Cr})</span>
+(short straddle), <span class="math inline">+100(K_p-D)</span> (long strangle), and <span
+class="math inline">-100(K_p-\mathrm{Cr})</span> (short strangle).</caption>
+<thead>
+<tr>
+<th scope="col">Strategy</th>
+<th scope="col">Position</th>
+<th scope="col">Max profit</th>
+<th scope="col">Max loss</th>
+<th class="num" scope="col">Example</th>
+<th scope="col">Exec. BEs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Long straddle</td>
+<td>Buy <span class="math inline">C(K), P(K)</span>
+</td>
+<td>Unlim. (up)*</td>
+<td><span class="math inline">-100(C_a{+}P_a)</span>
+</td>
+<td class="num"><span class="math inline">K{=}716, D{=}40.65</span>
+</td>
+<td>675.35 / 756.65</td>
+</tr>
+<tr>
+<td>Short straddle</td>
+<td>Sell <span class="math inline">C(K), P(K)</span>
+</td>
+<td><span class="math inline">100(C_b{+}P_b)</span>
+</td>
+<td>Unlim. (up)*</td>
+<td class="num"><span class="math inline">K{=}716, \mathrm{Cr}{=}40.39</span>
+</td>
+<td>675.61 / 756.39</td>
+</tr>
+<tr>
+<td>Long strangle</td>
+<td>Buy <span class="math inline">C(K_c), P(K_p)</span>
+</td>
+<td>Unlim. (up)*</td>
+<td><span class="math inline">-100(C_a{+}P_a)</span>
+</td>
+<td class="num"><span class="math inline">673/750, D{=}13.67</span>
+</td>
+<td>659.33 / 763.67</td>
+</tr>
+<tr>
+<td>Short strangle</td>
+<td>Sell <span class="math inline">C(K_c), P(K_p)</span>
+</td>
+<td><span class="math inline">100(C_b{+}P_b)</span>
+</td>
+<td>Unlim. (up)*</td>
+<td class="num"><span class="math inline">667/752, \mathrm{Cr}{=}12.06</span>
+</td>
+<td>654.94 / 764.06</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="long-straddle">Long straddle</h2>
+<p><strong class="cue">Position</strong> Buy one call and one put at the same near-ATM strike <span
+class="math inline">K</span> (<span class="math inline">h=0, n_c=+1, n_p=+1</span>), paying net
+debit <span class="math inline">D = C_a(K, T) + P_a(K, T)</span> (<span class="math inline">B =
+-D</span>).</p>
+<p><strong class="cue">Payoff, extrema, and breakevens</strong> At expiration, <span class="math
+display">\Pi_{\rm LS}(S_T) = 100(S_T - K)^+ + 100(K - S_T)^+ - 100 D = 100|S_T - K| - 100 D.</span>
+Maximum loss occurs if spot pins exactly at <span class="math inline">K</span>, where <span
+class="math inline">\Pi_{\min} = -100 D</span>. On the upside (<span class="math inline">S_T \to
+\infty</span>), profit is unlimited; on the downside (<span class="math inline">S_T = 0</span>),
+profit is bounded at <span class="math inline">100(K - D)</span> because the stock price cannot fall
+below zero. The two executable breakevens are symmetric around the strike: <span class="math
+inline">S_{\rm BE,-} = K - D</span> and <span class="math inline">S_{\rm BE,+} = K + D</span>.</p>
+<p><strong class="cue">Suitability (general, theory, empirical, and execution)</strong> A long
+straddle expresses a non-directional view that realized dispersion will exceed the market-implied
+move. Expected profit is <span class="math display">\mathbb{E}[\Pi_{\rm LS}] = 100\big(V_c(K) +
+V_p(K)\big) - 100\big(C_a(K,T) + P_a(K,T)\big)
+= 100\,\mathbb{E}\big[|S_T - K|\big] - 100 D,</span> giving positive edge whenever the forecasted
+expected absolute displacement from <span class="math inline">K</span> exceeds the executable
+straddle ask plus frictions. Empirically, enter when your volatility forecast materially exceeds ATM
+IV and IV percentile sits below 30–40. Execute at the nearest ATM strike with 20–45 DTE using a
+multi-leg limit order near midpoint, and check that the implied breakeven move <span class="math
+inline">D/S_0</span> is realistic within your forecast horizon.</p>
+<p><strong class="cue">Vol-aware note</strong> Long straddles carry maximum ATM gamma and vega
+alongside maximum negative daily theta. Because theta accelerates as <span class="math
+inline">1/\sqrt{T}</span> inside 15 DTE, buying a straddle when IV percentile is already elevated or
+term structure is in steep backwardation forces you to fight both time decay and post-event IV
+crush. Prefer contango or flat term structures in low-IV regimes. In the archived SPY snapshot,
+20-session realized volatility (<span class="math inline">31.44\%</span>) runs well above 36-day ATM
+IV (<span class="math inline">22.62\%</span>, a negative trailing short-window VRP proxy of <span
+class="math inline">-0.04765</span> annualized variance), while 60-session RV (<span class="math
+inline">19.99\%</span>) sits below 65-day ATM IV (<span class="math inline">21.84\%</span>) and the
+curve is mildly backwardated (<span class="math inline">22.62\%</span> vs. <span class="math
+inline">21.84\%</span>); IV percentile is unobserved in a single-minute archive.</p>
+<p><strong class="cue">Chain checklist</strong> Check combined bid/ask width of both ATM legs, quote
+timestamps on both sides, ATM IV rank and IV percentile, 20- and 60-day realized volatility versus
+ATM IV, term structure slope, and displayed ask size <span class="math inline">Q_a</span> on both
+legs.</p>
+<p><strong class="cue">Worked example</strong> Buy the 36-day 716 call
+(<code>SPY261231C00716000</code>, <span class="math inline">C_a = 20.49</span>, <span class="math
+inline">C_b = 20.39</span>, mid <span class="math inline">20.440</span>, spread <span class="math
+inline">0.49\%</span>, size <span class="math inline">45 \times 80</span>, quote age <span
+class="math inline">1.34\text{ s}</span>, IV <span class="math inline">21.48\%</span>, <span
+class="math inline">\Delta = 0.5333</span>) and 716 put (<code>SPY261231P00716000</code>, <span
+class="math inline">P_a = 20.16</span>, <span class="math inline">P_b = 20.00</span>, mid <span
+class="math inline">20.080</span>, spread <span class="math inline">0.80\%</span>, size <span
+class="math inline">182 \times 62</span>, quote age <span class="math inline">1.32\text{ s}</span>,
+IV <span class="math inline">23.76\%</span>, <span class="math inline">\Delta = -0.4672</span>) from
+Table <a href="chain.html#tab:real-spy-2026-12-31">1.2</a>. Natural executable debit is <span
+class="math inline">D = \$40.65</span> (<span class="math inline">-\$4{,}065.00</span> per package)
+versus <span class="math inline">\$40.520</span> at mid (<span class="math
+inline">-\$4{,}052.00</span>, or <span class="math inline">5.662\%</span> of spot <span class="math
+inline">\$715.685</span>), a two-leg spread drag of <span class="math inline">\$13.00</span>.
+Maximum loss is <span class="math inline">-\$4{,}065.00</span> at <span class="math inline">S_T =
+716</span>; upside profit is unlimited and downside profit is bounded at <span class="math
+inline">+100(K - D)</span> at <span class="math inline">S_T = 0</span>; executable breakevens are
+<span class="math inline">\$675.35</span> and <span class="math inline">\$756.65</span>. Entry
+Greeks are <span class="math inline">\Delta = +6.61</span> sh, <span class="math inline">\Gamma =
++1.56</span> sh/$, <span class="math inline">\Theta_{\rm day} = -\$56.20</span>/day (implying a
+delta-hedged one-day breakeven move of <span class="math inline">\$8.488</span>), and <span
+class="math inline">\nu_{\rm pt} = +\$178.69</span>/pt. Under a high-dispersion physical scenario
+(<span class="math inline">\mu = 0.000000, s = 0.095903</span>), <span class="math inline">F =
+718.9838</span>, <span class="math inline">V_c(716) = 28.9582</span> (call leg EV <span class="math
+inline">+\$846.82</span>), <span class="math inline">V_p(716) = 25.9744</span> (put leg EV <span
+class="math inline">+\$581.44</span>), and <span class="math inline">\mathbb{E}[\Pi_{\rm LS}] =
++\$1{,}428.25</span> at executable offers.</p>
+<figure class="book-figure" id="payoff-volatility-1">
+<svg viewBox="0 0 420 222" width="100%" role="img"
+aria-labelledby="payoff-volatility-1-title payoff-volatility-1-desc"
+xmlns="http://www.w3.org/2000/svg">
+<title id="payoff-volatility-1-title">Long straddle</title>
+<desc id="payoff-volatility-1-desc">Horizontal axis: SPY horizon spot (USD). Vertical axis: Profit
+/ loss (USD). Plotted (spot, P/L) pairs: (608.000000, 6735.00), (675.350000, -0.00), (716.000000,
+-4065.00), (756.650000, -0.00), (824.000000, 6735.00).</desc>
+<g font-family="system-ui, sans-serif" fill="#183448">
+<text x="54" y="18" text-anchor="start" font-size="14">Profit / loss (USD)</text>
+<path d="M81.074,33V166" stroke="#dce5e8"/>
+<text x="81.0741" y="186" text-anchor="middle" font-size="13">625</text>
+<path d="M120.889,33V166" stroke="#dce5e8"/>
+<text x="120.889" y="186" text-anchor="middle" font-size="13">650</text>
+<path d="M160.704,33V166" stroke="#dce5e8"/>
+<text x="160.704" y="186" text-anchor="middle" font-size="13">675</text>
+<path d="M200.519,33V166" stroke="#dce5e8"/>
+<text x="200.519" y="186" text-anchor="middle" font-size="13">700</text>
+<path d="M240.333,33V166" stroke="#dce5e8"/>
+<text x="240.333" y="186" text-anchor="middle" font-size="13">725</text>
+<path d="M280.148,33V166" stroke="#dce5e8"/>
+<text x="280.148" y="186" text-anchor="middle" font-size="13">750</text>
+<path d="M319.963,33V166" stroke="#dce5e8"/>
+<text x="319.963" y="186" text-anchor="middle" font-size="13">775</text>
+<path d="M359.778,33V166" stroke="#dce5e8"/>
+<text x="359.778" y="186" text-anchor="middle" font-size="13">800</text>
+<path d="M54,166.000H398" stroke="#dce5e8"/>
+<text x="46" y="170" text-anchor="end" font-size="13">−5,000</text>
+<path d="M54,139.400H398" stroke="#dce5e8"/>
+<text x="46" y="143.4" text-anchor="end" font-size="13">−2,500</text>
+<path d="M54,112.800H398" stroke="#dce5e8"/>
+<text x="46" y="116.8" text-anchor="end" font-size="13">0</text>
+<path d="M54,86.200H398" stroke="#dce5e8"/>
+<text x="46" y="90.2" text-anchor="end" font-size="13">2,500</text>
+<path d="M54,59.600H398" stroke="#dce5e8"/>
+<text x="46" y="63.6" text-anchor="end" font-size="13">5,000</text>
+<path d="M54,33.000H398" stroke="#dce5e8"/>
+<text x="46" y="37" text-anchor="end" font-size="13">7,500</text>
+<path d="M54,112.800H398" stroke="#54717c" stroke-dasharray="4 3"/>
+<text x="226" y="208" text-anchor="middle" font-size="14">SPY horizon spot (USD)</text>
+<defs><clipPath id="payoff-volatility-1-plot"><rect x="54" y="33" width="344"
+height="133"/></clipPath></defs>
+<g clip-path="url(#payoff-volatility-1-plot)"><g transform="matrix(1.59259259259 0 0 -0.01064
+-914.296296296 112.8)" fill="none">
+<polyline stroke="#237f80" stroke-width="2.5" stroke-linejoin="round"
+vector-effect="non-scaling-stroke"
+points="608.000000,6735.00 675.350000,-0.00 716.000000,-4065.00 756.650000,-0.00
+824.000000,6735.00"/>
+</g></g>
+</g></svg>
+<figcaption>Long straddle</figcaption>
+</figure>
+<h2 id="short-straddle">Short straddle</h2>
+<p><strong class="cue">Position</strong> Sell one call and one put at the same strike <span
+class="math inline">K</span> (<span class="math inline">h=0, n_c=-1, n_p=-1</span>), collecting net
+credit <span class="math inline">\mathrm{Cr} = C_b(K, T) + P_b(K, T)</span> (<span class="math
+inline">B = +\mathrm{Cr}</span>).</p>
+<p><strong class="cue">Payoff, extrema, and breakevens</strong> At expiration, <span class="math
+display">\Pi_{\rm SS}(S_T) = -100|S_T - K| + 100\,\mathrm{Cr}.</span> Maximum profit is <span
+class="math inline">\Pi_{\max} = +100\,\mathrm{Cr}</span> if <span class="math inline">S_T =
+K</span>. Maximum loss is unlimited on the upside as <span class="math inline">S_T \to \infty</span>
+and bounded on the downside at <span class="math inline">-100(K - \mathrm{Cr})</span> at <span
+class="math inline">S_T = 0</span>. Executable breakevens are <span class="math inline">S_{\rm BE,-}
+= K - \mathrm{Cr}</span> and <span class="math inline">S_{\rm BE,+} = K + \mathrm{Cr}</span>.</p>
+<p><strong class="cue">Suitability (general, theory, empirical, and execution)</strong> A short
+straddle harvests implied volatility premium and rapid ATM theta decay when spot remains pinned near
+<span class="math inline">K</span>. Expected profit is <span class="math
+display">\mathbb{E}[\Pi_{\rm SS}] = -100\big(V_c(K) + V_p(K)\big) + 100\big(C_b(K,T) +
+P_b(K,T)\big),</span> requiring the bid credit to exceed the forecast expected absolute move plus a
+substantial margin for tail risk and exit friction. Empirically, deploy when forecasted dispersion
+is tight (within roughly <span class="math inline">\pm 3</span>–<span class="math
+inline">5\%</span>) and IV percentile exceeds 70, strictly avoiding unpriced binary catalysts.
+Execute at the ATM strike with 7–30 DTE via a multi-leg credit limit order, and manage actively by
+taking profit at 25–50% of max credit rather than holding through final-week gamma risk.</p>
+<p><strong class="cue">Vol-aware note</strong> Short straddles benefit directly from high IV
+percentile, positive variance risk premium (IV well above forecasted RV), and falling volatility.
+Because negative gamma and short vega expose the account to simultaneous spot and vol spikes on
+sell-offs, stress-test margin requirements under a <span class="math inline">+15</span> to <span
+class="math inline">+25</span> IV point shock combined with a 15% spot drop before sizing. In the
+archived SPY snapshot, 20-session RV (<span class="math inline">31.44\%</span>) exceeds 36-day ATM
+IV (<span class="math inline">22.62\%</span>), leaving the trailing short-window VRP proxy negative
+(<span class="math inline">-0.04765</span> annualized variance)—a real-tape warning against selling
+ATM gamma unless your forward-looking volatility forecast is much calmer than recent realized tape
+(where 60-session RV sits at <span class="math inline">19.99\%</span> versus <span class="math
+inline">21.84\%</span> 65-day ATM IV).</p>
+<p><strong class="cue">Chain checklist</strong> Check live bid sizes <span class="math
+inline">Q_b</span> on both legs, combined spread drag, ATM IV percentile, recent realized volatility
+against ATM IV, upcoming earnings or dividend dates (early assignment on the short call before
+ex-dividend), and account margin requirement for undefined-risk short options.</p>
+<p><strong class="cue">Worked example</strong> Sell the 36-day 716 call
+(<code>SPY261231C00716000</code>, <span class="math inline">C_b = 20.39</span>, mid <span
+class="math inline">20.440</span>, size <span class="math inline">45 \times 80</span>, spread <span
+class="math inline">0.49\%</span>, quote age <span class="math inline">1.34\text{ s}</span>) and 716
+put (<code>SPY261231P00716000</code>, <span class="math inline">P_b = 20.00</span>, mid <span
+class="math inline">20.080</span>, size <span class="math inline">182 \times 62</span>, spread <span
+class="math inline">0.80\%</span>, quote age <span class="math inline">1.32\text{ s}</span>) from
+Table <a href="chain.html#tab:real-spy-2026-12-31">1.2</a> for natural credit <span class="math
+inline">\mathrm{Cr} = \$40.39</span> (<span class="math inline">+\$4{,}039.00</span> per package;
+mid <span class="math inline">\$40.520</span> or <span class="math inline">+\$4{,}052.00</span>,
+spread drag <span class="math inline">\$13.00</span>). Note the tenor caveat: <span class="math
+inline">36</span> DTE exceeds the preferred 7–30 DTE short-straddle window. Maximum profit is <span
+class="math inline">+\$4{,}039.00</span> at <span class="math inline">S_T = 716</span>; upside loss
+is unlimited and downside loss at <span class="math inline">S_T = 0</span> is bounded at <span
+class="math inline">-100(K - \mathrm{Cr})</span>; executable breakevens are <span class="math
+inline">\$675.61</span> and <span class="math inline">\$756.39</span>. Entry Greeks are <span
+class="math inline">\Delta = -6.61</span> sh, <span class="math inline">\Gamma = -1.56</span> sh/$,
+<span class="math inline">\Theta_{\rm day} = +\$56.20</span>/day, and <span class="math
+inline">\nu_{\rm pt} = -\$178.69</span>/pt. Under a calm physical scenario (<span class="math
+inline">\mu = 0.000000, s = 0.051148</span>), <span class="math inline">F = 716.6218</span>, <span
+class="math inline">V_c(716) = 14.9278</span> (call leg EV <span class="math
+inline">+\$546.22</span>), <span class="math inline">V_p(716) = 14.3061</span> (put leg EV <span
+class="math inline">+\$569.39</span>), and <span class="math inline">\mathbb{E}[\Pi_{\rm SS}] =
++\$1{,}115.61</span> at bids.</p>
+<figure class="book-figure" id="payoff-volatility-2">
+<svg viewBox="0 0 420 222" width="100%" role="img"
+aria-labelledby="payoff-volatility-2-title payoff-volatility-2-desc"
+xmlns="http://www.w3.org/2000/svg">
+<title id="payoff-volatility-2-title">Short straddle</title>
+<desc id="payoff-volatility-2-desc">Horizontal axis: SPY horizon spot (USD). Vertical axis: Profit
+/ loss (USD). Plotted (spot, P/L) pairs: (608.000000, -6761.00), (675.610000, 0.00), (716.000000,
+4039.00), (756.390000, 0.00), (824.000000, -6761.00).</desc>
+<g font-family="system-ui, sans-serif" fill="#183448">
+<text x="54" y="18" text-anchor="start" font-size="14">Profit / loss (USD)</text>
+<path d="M81.074,33V166" stroke="#dce5e8"/>
+<text x="81.0741" y="186" text-anchor="middle" font-size="13">625</text>
+<path d="M120.889,33V166" stroke="#dce5e8"/>
+<text x="120.889" y="186" text-anchor="middle" font-size="13">650</text>
+<path d="M160.704,33V166" stroke="#dce5e8"/>
+<text x="160.704" y="186" text-anchor="middle" font-size="13">675</text>
+<path d="M200.519,33V166" stroke="#dce5e8"/>
+<text x="200.519" y="186" text-anchor="middle" font-size="13">700</text>
+<path d="M240.333,33V166" stroke="#dce5e8"/>
+<text x="240.333" y="186" text-anchor="middle" font-size="13">725</text>
+<path d="M280.148,33V166" stroke="#dce5e8"/>
+<text x="280.148" y="186" text-anchor="middle" font-size="13">750</text>
+<path d="M319.963,33V166" stroke="#dce5e8"/>
+<text x="319.963" y="186" text-anchor="middle" font-size="13">775</text>
+<path d="M359.778,33V166" stroke="#dce5e8"/>
+<text x="359.778" y="186" text-anchor="middle" font-size="13">800</text>
+<path d="M54,166.000H398" stroke="#dce5e8"/>
+<text x="46" y="170" text-anchor="end" font-size="13">−7,500</text>
+<path d="M54,139.400H398" stroke="#dce5e8"/>
+<text x="46" y="143.4" text-anchor="end" font-size="13">−5,000</text>
+<path d="M54,112.800H398" stroke="#dce5e8"/>
+<text x="46" y="116.8" text-anchor="end" font-size="13">−2,500</text>
+<path d="M54,86.200H398" stroke="#dce5e8"/>
+<text x="46" y="90.2" text-anchor="end" font-size="13">0</text>
+<path d="M54,59.600H398" stroke="#dce5e8"/>
+<text x="46" y="63.6" text-anchor="end" font-size="13">2,500</text>
+<path d="M54,33.000H398" stroke="#dce5e8"/>
+<text x="46" y="37" text-anchor="end" font-size="13">5,000</text>
+<path d="M54,86.200H398" stroke="#54717c" stroke-dasharray="4 3"/>
+<text x="226" y="208" text-anchor="middle" font-size="14">SPY horizon spot (USD)</text>
+<defs><clipPath id="payoff-volatility-2-plot"><rect x="54" y="33" width="344"
+height="133"/></clipPath></defs>
+<g clip-path="url(#payoff-volatility-2-plot)"><g transform="matrix(1.59259259259 0 0 -0.01064
+-914.296296296 86.2)" fill="none">
+<polyline stroke="#237f80" stroke-width="2.5" stroke-linejoin="round"
+vector-effect="non-scaling-stroke"
+points="608.000000,-6761.00 675.610000,0.00 716.000000,4039.00 756.390000,0.00
+824.000000,-6761.00"/>
+</g></g>
+</g></svg>
+<figcaption>Short straddle</figcaption>
+</figure>
+<h2 id="long-strangle">Long strangle</h2>
+<p><strong class="cue">Position</strong> Buy one OTM call at <span class="math inline">K_c &gt;
+S_0</span> and one OTM put at <span class="math inline">K_p &lt; S_0</span> (<span class="math
+inline">h=0, n_c=+1, n_p=+1</span>), paying debit <span class="math inline">D = C_a(K_c, T) +
+P_a(K_p, T)</span> (<span class="math inline">B = -D</span>).</p>
+<p><strong class="cue">Payoff, extrema, and breakevens</strong> At expiration, <span class="math
+display">\Pi_{\rm LStr}(S_T) = 100(S_T - K_c)^+ + 100(K_p - S_T)^+ - 100 D.</span> Maximum loss is
+<span class="math inline">\Pi_{\min} = -100 D</span> across the entire dead zone <span class="math
+inline">S_T \in [K_p, K_c]</span>. Upside profit is unlimited as <span class="math inline">S_T \to
+\infty</span>; downside profit is bounded at <span class="math inline">100(K_p - D)</span> at <span
+class="math inline">S_T = 0</span>. Executable breakevens sit outside the strikes at <span
+class="math inline">S_{\rm BE,-} = K_p - D</span> and <span class="math inline">S_{\rm BE,+} = K_c +
+D</span>.</p>
+<p><strong class="cue">Suitability (general, theory, empirical, and execution)</strong> A long
+strangle reduces cash outlay and daily theta compared with a straddle, at the cost of requiring a
+larger move to reach either breakeven. Expected profit is <span class="math
+display">\mathbb{E}[\Pi_{\rm LStr}] = 100\big(V_c(K_c) + V_p(K_p)\big) - 100 D.</span> Empirically,
+favor long strangles when expecting an outsized tail move exceeding the straddle’s breakeven (often
+8–12%+) while IV percentile and wing curvature (butterfly smile) are depressed. Execute near <span
+class="math inline">\pm 0.20</span> to <span class="math inline">\pm 0.25</span> delta strikes at
+30–60 DTE using limit orders near mid.</p>
+<p><strong class="cue">Vol-aware note</strong> Strangles are sensitive to both overall IV level and
+smile curvature (<span class="math inline">\mathrm{BF}_{25}</span>, <span class="math
+inline">0.32</span> volatility points on our 36-day SPY chain). Steep downside skew also creates
+sharp price asymmetry between wings: on this SPY slice, the <span class="math inline">\approx
+22\Delta</span> 673 put trades at <span class="math inline">29.12\%</span> archived IV versus <span
+class="math inline">17.19\%</span> on the <span class="math inline">\approx 22\Delta</span> 750
+call, so paying up for the rich put wing shifts most of the expected-value lift onto the cheaper
+upside call. Low IV with a flat smile offers the cleanest entry.</p>
+<p><strong class="cue">Chain checklist</strong> Check relative spreads on both OTM wings (wider than
+ATM), executable IV at the ask on both legs, wing smile curvature versus ATM IV, quote ages, and
+displayed sizes on both entry offers and exit bids (note that the 750 call displays <span
+class="math inline">328</span> contracts on the ask but only <span class="math inline">5</span>
+contracts on the bid).</p>
+<p><strong class="cue">Worked example</strong> Buy the 36-day 673 put
+(<code>SPY261231P00673000</code>, <span class="math inline">P_a = 8.87</span>, <span class="math
+inline">P_b = 8.80</span>, mid <span class="math inline">8.835</span>, spread <span class="math
+inline">0.79\%</span>, size <span class="math inline">198 \times 61</span>, quote age <span
+class="math inline">1.32\text{ s}</span>, IV <span class="math inline">29.12\%</span>, <span
+class="math inline">\Delta = -0.2237</span>) and 750 call (<code>SPY261231C00750000</code>, <span
+class="math inline">C_a = 4.80</span>, <span class="math inline">C_b = 4.74</span>, mid <span
+class="math inline">4.770</span>, spread <span class="math inline">1.26\%</span>, size <span
+class="math inline">5 \times 328</span>, quote age <span class="math inline">1.32\text{ s}</span>,
+IV <span class="math inline">17.19\%</span>, <span class="math inline">\Delta = 0.2207</span>) from
+the archived SPY 2026-12-31 chain (summarized in Table <a
+href="chain.html#tab:real-spy-2026-12-31">1.2</a>, where 750 appears directly and 673 sits between
+tabulated 670 and 680). Natural executable debit is <span class="math inline">D = \$13.67</span>
+(<span class="math inline">-\$1{,}367.00</span> per package, or <span class="math
+inline">17.75\%</span> of the <span class="math inline">\$77</span> strike width) versus <span
+class="math inline">\$13.605</span> at mid (<span class="math inline">-\$1{,}360.50</span>), a
+spread drag of <span class="math inline">\$6.50</span>. Maximum loss is <span class="math
+inline">-\$1{,}367.00</span> across <span class="math inline">[673, 750]</span>; upside profit is
+unlimited and downside profit is bounded at <span class="math inline">+100(K_p - D)</span> at <span
+class="math inline">S_T = 0</span>; executable breakevens are <span class="math
+inline">\$659.33</span> and <span class="math inline">\$763.67</span>. Entry Greeks are <span
+class="math inline">\Delta = -0.30</span> sh, <span class="math inline">\Gamma = +1.23</span> sh/$,
+<span class="math inline">\Theta_{\rm day} = -\$42.92</span>/day, and <span class="math
+inline">\nu_{\rm pt} = +\$133.83</span>/pt. Under the high-dispersion scenario (<span class="math
+inline">\mu = 0.000000, s = 0.095903</span>), <span class="math inline">F = 718.9838</span>, <span
+class="math inline">V_p(673) = 9.7014</span> (put leg EV <span class="math inline">+\$83.14</span>),
+<span class="math inline">V_c(750) = 15.2608</span> (call leg EV <span class="math
+inline">+\$1{,}046.08</span>), and <span class="math inline">\mathbb{E}[\Pi_{\rm LStr}] =
++\$1{,}129.22</span> at offers—nearly all of the forecast edge comes from the discounted upside call
+rather than the skew-inflated put.</p>
+<figure class="book-figure" id="payoff-volatility-3">
+<svg viewBox="0 0 420 222" width="100%" role="img"
+aria-labelledby="payoff-volatility-3-title payoff-volatility-3-desc"
+xmlns="http://www.w3.org/2000/svg">
+<title id="payoff-volatility-3-title">Long strangle</title>
+<desc id="payoff-volatility-3-desc">Horizontal axis: SPY horizon spot (USD). Vertical axis: Profit
+/ loss (USD). Plotted (spot, P/L) pairs: (608.000000, 5133.00), (659.330000, -0.00), (673.000000,
+-1367.00), (750.000000, -1367.00), (763.670000, -0.00), (824.000000, 6033.00).</desc>
+<g font-family="system-ui, sans-serif" fill="#183448">
+<text x="54" y="18" text-anchor="start" font-size="14">Profit / loss (USD)</text>
+<path d="M81.074,33V166" stroke="#dce5e8"/>
+<text x="81.0741" y="186" text-anchor="middle" font-size="13">625</text>
+<path d="M120.889,33V166" stroke="#dce5e8"/>
+<text x="120.889" y="186" text-anchor="middle" font-size="13">650</text>
+<path d="M160.704,33V166" stroke="#dce5e8"/>
+<text x="160.704" y="186" text-anchor="middle" font-size="13">675</text>
+<path d="M200.519,33V166" stroke="#dce5e8"/>
+<text x="200.519" y="186" text-anchor="middle" font-size="13">700</text>
+<path d="M240.333,33V166" stroke="#dce5e8"/>
+<text x="240.333" y="186" text-anchor="middle" font-size="13">725</text>
+<path d="M280.148,33V166" stroke="#dce5e8"/>
+<text x="280.148" y="186" text-anchor="middle" font-size="13">750</text>
+<path d="M319.963,33V166" stroke="#dce5e8"/>
+<text x="319.963" y="186" text-anchor="middle" font-size="13">775</text>
+<path d="M359.778,33V166" stroke="#dce5e8"/>
+<text x="359.778" y="186" text-anchor="middle" font-size="13">800</text>
+<path d="M54,166.000H398" stroke="#dce5e8"/>
+<text x="46" y="170" text-anchor="end" font-size="13">−2,000</text>
+<path d="M54,139.400H398" stroke="#dce5e8"/>
+<text x="46" y="143.4" text-anchor="end" font-size="13">0</text>
+<path d="M54,112.800H398" stroke="#dce5e8"/>
+<text x="46" y="116.8" text-anchor="end" font-size="13">2,000</text>
+<path d="M54,86.200H398" stroke="#dce5e8"/>
+<text x="46" y="90.2" text-anchor="end" font-size="13">4,000</text>
+<path d="M54,59.600H398" stroke="#dce5e8"/>
+<text x="46" y="63.6" text-anchor="end" font-size="13">6,000</text>
+<path d="M54,33.000H398" stroke="#dce5e8"/>
+<text x="46" y="37" text-anchor="end" font-size="13">8,000</text>
+<path d="M54,139.400H398" stroke="#54717c" stroke-dasharray="4 3"/>
+<text x="226" y="208" text-anchor="middle" font-size="14">SPY horizon spot (USD)</text>
+<defs><clipPath id="payoff-volatility-3-plot"><rect x="54" y="33" width="344"
+height="133"/></clipPath></defs>
+<g clip-path="url(#payoff-volatility-3-plot)"><g transform="matrix(1.59259259259 0 0 -0.0133
+-914.296296296 139.4)" fill="none">
+<polyline stroke="#237f80" stroke-width="2.5" stroke-linejoin="round"
+vector-effect="non-scaling-stroke"
+points="608.000000,5133.00 659.330000,-0.00 673.000000,-1367.00 750.000000,-1367.00
+763.670000,-0.00 824.000000,6033.00"/>
+</g></g>
+</g></svg>
+<figcaption>Long strangle</figcaption>
+</figure>
+<h2 id="short-strangle">Short strangle</h2>
+<p><strong class="cue">Position</strong> Sell one OTM call at <span class="math inline">K_c &gt;
+S_0</span> and one OTM put at <span class="math inline">K_p &lt; S_0</span> (<span class="math
+inline">h=0, n_c=-1, n_p=-1</span>), collecting credit <span class="math inline">\mathrm{Cr} =
+C_b(K_c, T) + P_b(K_p, T)</span> (<span class="math inline">B = +\mathrm{Cr}</span>).</p>
+<p><strong class="cue">Payoff, extrema, and breakevens</strong> At expiration, <span class="math
+display">\Pi_{\rm SStr}(S_T) = -100(S_T - K_c)^+ - 100(K_p - S_T)^+ + 100\,\mathrm{Cr}.</span>
+Maximum profit is <span class="math inline">\Pi_{\max} = +100\,\mathrm{Cr}</span> across the entire
+plateau <span class="math inline">S_T \in [K_p, K_c]</span>. Maximum loss is unlimited on the upside
+and bounded on the downside at <span class="math inline">-100(K_p - \mathrm{Cr})</span> at <span
+class="math inline">S_T = 0</span>. Executable breakevens are <span class="math inline">S_{\rm BE,-}
+= K_p - \mathrm{Cr}</span> and <span class="math inline">S_{\rm BE,+} = K_c +
+\mathrm{Cr}</span>.</p>
+<p><strong class="cue">Suitability (general, theory, empirical, and execution)</strong> A short
+strangle trades a smaller maximum credit than a short straddle for a wide profit plateau and lower
+initial gamma. Expected profit is <span class="math display">\mathbb{E}[\Pi_{\rm SStr}] =
+-100\big(V_c(K_c) + V_p(K_p)\big) + 100\,\mathrm{Cr}.</span> Empirically, deploy when forecasted
+dispersion sits comfortably inside the short strikes (roughly <span class="math inline">\pm
+5</span>–<span class="math inline">8\%</span>) and IV percentile exceeds 60. Execute by selling
+0.15–0.25 delta wings with 20–45 DTE via a multi-leg credit limit order, targeting a total credit
+that justifies the margin capital (commonly 1–3% of spot notional or <span class="math
+inline">\ge</span> one-third of a comparable wing width if hedged into an iron condor). Manage
+profits around 50% of credit or roll/close near 21 DTE before wing gamma expands.</p>
+<p><strong class="cue">Vol-aware note</strong> Short strangles shine when both ATM IV percentile and
+wing smile (steep downside put skew) are elevated, provided realized volatility stays below implied
+(recall that in our archived SPY minute, 20-session RV of <span class="math inline">31.44\%</span>
+exceeds 36-day ATM IV of <span class="math inline">22.62\%</span>, so the trailing short-window VRP
+proxy is negative at <span class="math inline">-0.04765</span> annualized variance, even though
+prospective VRP depends on future realized variance). Because the position carries undefined tail
+risk, never evaluate it solely by win rate: as Chapter <a href="sizing.html#ch:sizing">17</a> shows
+under <span class="math inline">\mu = 0</span>, raising horizon log-return standard deviation <span
+class="math inline">s</span> from <span class="math inline">0.0533</span> to <span class="math
+inline">0.0710</span> to <span class="math inline">0.1066</span> pushes this SPY 667/752 short
+strangle’s 95% VaR loss from <span class="math inline">\$2{,}190.34</span> to <span class="math
+inline">\$4{,}696.78</span> to <span class="math inline">\$9{,}776.50</span>, and its 95% expected
+shortfall (CVaR) from <span class="math inline">\$3{,}784.77</span> to <span class="math
+inline">\$6{,}873.50</span> to <span class="math inline">\$13{,}278.39</span>—over eleven times the
+<span class="math inline">\$1{,}206.00</span> credit collected, permitting <span class="math
+inline">0</span> lots on a <span class="math inline">\$2{,}500</span> tail budget across all three
+regimes.</p>
+<p><strong class="cue">Chain checklist</strong> Check live bid sizes <span class="math
+inline">Q_b</span>, relative spreads on both OTM wings (<span class="math inline">1.01\%</span> on
+the 667 put at <span class="math inline">\$7.86 \times \$7.94</span> with size <span class="math
+inline">135 \times 193</span> and quote age <span class="math inline">1.34\text{ s}</span>; <span
+class="math inline">1.65\%</span> on the 752 call at <span class="math inline">\$4.20 \times
+\$4.27</span> with size <span class="math inline">63 \times 272</span> and quote age <span
+class="math inline">1.31\text{ s}</span>), IV percentile, skew steepness, realized-versus-implied
+volatility, event calendar, and portfolio margin stress under a 15–20% gap.</p>
+<p><strong class="cue">Worked example</strong> Sell the 36-day 667 put
+(<code>SPY261231P00667000</code>, <span class="math inline">P_b = 7.86</span>, <span class="math
+inline">P_a = 7.94</span>, mid <span class="math inline">7.900</span>, IV <span class="math
+inline">29.89\%</span>, <span class="math inline">\Delta = -0.2010</span>) and 752 call
+(<code>SPY261231C00752000</code>, <span class="math inline">C_b = 4.20</span>, <span class="math
+inline">C_a = 4.27</span>, mid <span class="math inline">4.235</span>, IV <span class="math
+inline">16.97\%</span>, <span class="math inline">\Delta = 0.2031</span>) from the full archived SPY
+2026-12-31 chain (summarized in Table <a href="chain.html#tab:real-spy-2026-12-31">1.2</a>, where
+nearby 660/670 and 750/760 strikes appear). Natural executable credit is <span class="math
+inline">\mathrm{Cr} = \$12.06</span> (<span class="math inline">+\$1{,}206.00</span> per package, or
+<span class="math inline">14.19\%</span> of the <span class="math inline">\$85</span> strike width;
+mid <span class="math inline">\$12.135</span> or <span class="math inline">+\$1{,}213.50</span>,
+spread drag <span class="math inline">\$7.50</span>). Maximum profit is <span class="math
+inline">+\$1{,}206.00</span> on <span class="math inline">[667, 752]</span>; upside loss is
+unlimited and downside loss at <span class="math inline">S_T = 0</span> is bounded at <span
+class="math inline">-100(K_p - \mathrm{Cr})</span>; executable breakevens are <span class="math
+inline">\$654.94</span> and <span class="math inline">\$764.06</span>. Entry Greeks are <span
+class="math inline">\Delta = -0.21</span> sh, <span class="math inline">\Gamma = -1.16</span> sh/$,
+<span class="math inline">\Theta_{\rm day} = +\$41.05</span>/day, and <span class="math
+inline">\nu_{\rm pt} = -\$126.61</span>/pt. Under the calm scenario (<span class="math inline">\mu =
+0.000000, s = 0.051148</span>), <span class="math inline">F = 716.6218</span>, <span class="math
+inline">V_p(667) = 1.2880</span> (put leg EV <span class="math inline">+\$657.20</span>), <span
+class="math inline">V_c(752) = 3.4879</span> (call leg EV <span class="math
+inline">+\$71.21</span>), and <span class="math inline">\mathbb{E}[\Pi_{\rm SStr}] =
++\$728.42</span> at bids—reflecting SPY’s steep put skew, which puts most of the forecast credit
+edge in the <span class="math inline">29.89\%</span> IV put wing rather than the <span class="math
+inline">16.97\%</span> IV call wing.</p>
+<figure class="book-figure" id="payoff-volatility-4">
+<svg viewBox="0 0 420 222" width="100%" role="img"
+aria-labelledby="payoff-volatility-4-title payoff-volatility-4-desc"
+xmlns="http://www.w3.org/2000/svg">
+<title id="payoff-volatility-4-title">Short strangle</title>
+<desc id="payoff-volatility-4-desc">Horizontal axis: SPY horizon spot (USD). Vertical axis: Profit
+/ loss (USD). Plotted (spot, P/L) pairs: (608.000000, -4694.00), (654.940000, 0.00), (667.000000,
+1206.00), (752.000000, 1206.00), (764.060000, 0.00), (824.000000, -5994.00).</desc>
+<g font-family="system-ui, sans-serif" fill="#183448">
+<text x="54" y="18" text-anchor="start" font-size="14">Profit / loss (USD)</text>
+<path d="M81.074,33V166" stroke="#dce5e8"/>
+<text x="81.0741" y="186" text-anchor="middle" font-size="13">625</text>
+<path d="M120.889,33V166" stroke="#dce5e8"/>
+<text x="120.889" y="186" text-anchor="middle" font-size="13">650</text>
+<path d="M160.704,33V166" stroke="#dce5e8"/>
+<text x="160.704" y="186" text-anchor="middle" font-size="13">675</text>
+<path d="M200.519,33V166" stroke="#dce5e8"/>
+<text x="200.519" y="186" text-anchor="middle" font-size="13">700</text>
+<path d="M240.333,33V166" stroke="#dce5e8"/>
+<text x="240.333" y="186" text-anchor="middle" font-size="13">725</text>
+<path d="M280.148,33V166" stroke="#dce5e8"/>
+<text x="280.148" y="186" text-anchor="middle" font-size="13">750</text>
+<path d="M319.963,33V166" stroke="#dce5e8"/>
+<text x="319.963" y="186" text-anchor="middle" font-size="13">775</text>
+<path d="M359.778,33V166" stroke="#dce5e8"/>
+<text x="359.778" y="186" text-anchor="middle" font-size="13">800</text>
+<path d="M54,166.000H398" stroke="#dce5e8"/>
+<text x="46" y="170" text-anchor="end" font-size="13">−6,000</text>
+<path d="M54,132.750H398" stroke="#dce5e8"/>
+<text x="46" y="136.75" text-anchor="end" font-size="13">−4,000</text>
+<path d="M54,99.500H398" stroke="#dce5e8"/>
+<text x="46" y="103.5" text-anchor="end" font-size="13">−2,000</text>
+<path d="M54,66.250H398" stroke="#dce5e8"/>
+<text x="46" y="70.25" text-anchor="end" font-size="13">0</text>
+<path d="M54,33.000H398" stroke="#dce5e8"/>
+<text x="46" y="37" text-anchor="end" font-size="13">2,000</text>
+<path d="M54,66.250H398" stroke="#54717c" stroke-dasharray="4 3"/>
+<text x="226" y="208" text-anchor="middle" font-size="14">SPY horizon spot (USD)</text>
+<defs><clipPath id="payoff-volatility-4-plot"><rect x="54" y="33" width="344"
+height="133"/></clipPath></defs>
+<g clip-path="url(#payoff-volatility-4-plot)"><g transform="matrix(1.59259259259 0 0 -0.016625
+-914.296296296 66.25)" fill="none">
+<polyline stroke="#237f80" stroke-width="2.5" stroke-linejoin="round"
+vector-effect="non-scaling-stroke"
+points="608.000000,-4694.00 654.940000,0.00 667.000000,1206.00 752.000000,1206.00 764.060000,0.00
+824.000000,-5994.00"/>
+</g></g>
+</g></svg>
+<figcaption>Short strangle</figcaption>
+</figure>
+<nav class="page-turns" aria-label="Chapter navigation"><a
+href="direction.html"><small>Previous</small>Direction (mean return)</a>
+<a href="decay.html"><small>Next</small>Time decay (theta)</a>
+</nav>
+<div class="reader-download"><span>Complete book · Print edition</span><a class="button primary
+pdf-button" href="option-strategies-practical-guide.pdf" download>Download PDF · 1.19 MB</a>
+</div>
+</article>
+</div>
+</main>
+<footer class="wrap">
+<div class="footer-top">
+<a class="wordmark" href="../index.html"><img alt="" height="52" src="../assets/gauss-mark.png"
+width="52"/>
+<span><b>Gauss</b><small>WORLD TRADER</small></span></a>
+<p>Research. Validate. Execute.</p>
+<nav aria-label="Footer">
+<a href="../book.html">Book</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader">GitHub</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/docs/PROJECT_STRUCTURE.md">
+Documentation</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/LICENSE">MIT license</a>
+</nav>
+</div>
+<div class="footer-bottom"><span>© 2026 Zexun Chen</span>
+<p>For research and education. Trading involves risk.
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/DISCLAIMER.md">Read the
+disclaimer.</a>
+</p>
+</div>
+</footer>
+</body>
+</html>

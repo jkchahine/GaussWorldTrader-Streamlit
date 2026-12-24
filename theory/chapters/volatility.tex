@@ -1,0 +1,301 @@
+\chapter{Volatility (variance)}\label{ch:volatility}
+\cue{Axis focus} Volatility strategies target the second moment of the return
+distribution---dispersion and implied volatility---while beginning near delta neutrality.
+An important distinction separates the two ways desks trade volatility: dynamically
+delta-hedged structures harvest \emph{realized path variance} over time (on our 25 Nov
+2026 15:30 ET archived SPY 36-day chain from Chapter~\ref{ch:chain}, the ATM 716 straddle's
+gamma of $1.560$ shares/\$ and daily theta of $-\$56.20$ imply a delta-hedged one-day
+breakeven move of $\$8.488$), whereas the unhedged expiry straddles and strangles plotted
+in this chapter depend at expiration solely on terminal intrinsic payoff---$|S_T - K|$ per
+share for a straddle and $(K_p - S_T)^+ + (S_T - K_c)^+$ per share for a two-strike
+strangle (for instance, the SPY 673/750 strangle settles for $\$0$ intrinsic value at
+$S_T = 716$). A violent round-trip path $716 \to 780 \to 716$ generates high realized
+variance yet still settles at $-\$4{,}065.00$ on an unhedged long 716 straddle and
+$+\$4{,}039.00$ on an unhedged short 716 straddle. Held to expiration, an unhedged
+long-vol package profits strictly outside its breakeven band and an unhedged short-vol
+package profits strictly inside its breakeven band regardless of the intervening IV path;
+before expiration, IV expansion boosts long-vol marks while IV compression accelerates
+short-vol mark-to-market gains.
+
+The archived SPY snapshot also illustrates why volatility regime checks must compare both
+short and long realized-volatility windows against the implied term structure: through
+24 Nov 2026, SPY 20-session realized volatility stood at $31.44\%$ versus a 36-day ATM IV
+of $22.62\%$ (a \emph{negative} trailing short-window VRP proxy of
+$0.2262^2 - 0.31435^2 = -0.04765$ annualized variance, though the prospective 36-day VRP
+cannot be signed from lagged returns alone), whereas 60-session
+realized volatility stood at $19.99\%$ versus a 65-day ATM IV of $21.84\%$
+(Table~\ref{tab:real-spy-2027-01-29}), with the ATM curve in mild backwardation (implied
+forward IV $20.843\%$). This chapter examines the four canonical pure volatility
+structures on the 36-day SPY chain: long and short straddles, and long and short strangles.
+Defined-risk short-volatility variants (iron condors and iron butterflies) appear in
+Chapter~\ref{ch:mixed}, and binary event volatility trades appear in
+Chapter~\ref{ch:events}.
+
+\begin{table}[ht]
+\centering
+\scriptsize\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}l l l l r l@{}}
+\toprule
+Strategy & Position & Max profit & Max loss & Example & Exec.\ BEs \\
+\midrule
+Long straddle & Buy $C(K), P(K)$ & Unlim.\ (up)* & $-100(C_a{+}P_a)$ & $K{=}716, D{=}40.65$ & 675.35 / 756.65 \\
+Short straddle & Sell $C(K), P(K)$ & $100(C_b{+}P_b)$ & Unlim.\ (up)* & $K{=}716, \mathrm{Cr}{=}40.39$ & 675.61 / 756.39 \\
+Long strangle & Buy $C(K_c), P(K_p)$ & Unlim.\ (up)* & $-100(C_a{+}P_a)$ & $673/750, D{=}13.67$ & 659.33 / 763.67 \\
+Short strangle & Sell $C(K_c), P(K_p)$ & $100(C_b{+}P_b)$ & Unlim.\ (up)* & $667/752, \mathrm{Cr}{=}12.06$ & 654.94 / 764.06 \\
+\bottomrule
+\end{tabular}
+\caption{Pure volatility structures priced from the 25 Nov 2026 15:30 ET archived SPY
+2026-12-31 chain (36 DTE, SIP mid \$715.685; summarized in
+Table~\ref{tab:real-spy-2026-12-31}, with strikes 673, 667, and 752 taken from the full
+archived slice). *Downside extrema at $S_T=0$ are strictly bounded because $S_T \ge 0$:
+$+100(K-D)$ (long straddle), $-100(K-\mathrm{Cr})$ (short straddle), $+100(K_p-D)$ (long
+strangle), and $-100(K_p-\mathrm{Cr})$ (short strangle).}
+\label{tab:vol-summary}
+\end{table}
+
+\section{Long straddle}
+\cue{Position} Buy one call and one put at the same near-ATM strike $K$
+($h=0, n_c=+1, n_p=+1$), paying net debit $D = C_a(K, T) + P_a(K, T)$ ($B = -D$).
+
+\cue{Payoff, extrema, and breakevens} At expiration,
+\[
+  \Pi_{\rm LS}(S_T) = 100(S_T - K)^+ + 100(K - S_T)^+ - 100 D = 100|S_T - K| - 100 D.
+\]
+Maximum loss occurs if spot pins exactly at $K$, where $\Pi_{\min} = -100 D$. On the
+upside ($S_T \to \infty$), profit is unlimited; on the downside ($S_T = 0$), profit is
+bounded at $100(K - D)$ because the stock price cannot fall below zero. The two executable
+breakevens are symmetric around the strike: $S_{\rm BE,-} = K - D$ and
+$S_{\rm BE,+} = K + D$.
+
+\cue{Suitability (general, theory, empirical, and execution)}
+A long straddle expresses a non-directional view that realized dispersion will exceed the
+market-implied move. Expected profit is
+\[
+  \E[\Pi_{\rm LS}] = 100\big(V_c(K) + V_p(K)\big) - 100\big(C_a(K,T) + P_a(K,T)\big)
+  = 100\,\E\big[|S_T - K|\big] - 100 D,
+\]
+giving positive edge whenever the forecasted expected absolute displacement from $K$
+exceeds the executable straddle ask plus frictions. Empirically, enter when your volatility
+forecast materially exceeds ATM IV and IV percentile sits below 30--40. Execute at the
+nearest ATM strike with 20--45 DTE using a multi-leg limit order near midpoint, and check
+that the implied breakeven move $D/S_0$ is realistic within your forecast horizon.
+
+\cue{Vol-aware note} Long straddles carry maximum ATM gamma and vega alongside maximum
+negative daily theta. Because theta accelerates as $1/\sqrt{T}$ inside 15 DTE, buying a
+straddle when IV percentile is already elevated or term structure is in steep backwardation
+forces you to fight both time decay and post-event IV crush. Prefer contango or flat term
+structures in low-IV regimes. In the archived SPY snapshot, 20-session realized volatility
+($31.44\%$) runs well above 36-day ATM IV ($22.62\%$, a negative trailing short-window VRP
+proxy of $-0.04765$ annualized variance), while
+60-session RV ($19.99\%$) sits below 65-day ATM IV ($21.84\%$) and the curve is mildly
+backwardated ($22.62\%$ vs.\ $21.84\%$); IV percentile is unobserved in a single-minute
+archive.
+
+\cue{Chain checklist} Check combined bid/ask width of both ATM legs, quote timestamps on
+both sides, ATM IV rank and IV percentile, 20- and 60-day realized volatility versus ATM
+IV, term structure slope, and displayed ask size $Q_a$ on both legs.
+
+\cue{Worked example} Buy the 36-day 716 call (\texttt{SPY261231C00716000}, $C_a = 20.49$,
+$C_b = 20.39$, mid $20.440$, spread $0.49\%$, size $45 \times 80$, quote age $1.34\text{ s}$,
+IV $21.48\%$, $\Delta = 0.5333$) and 716 put (\texttt{SPY261231P00716000}, $P_a = 20.16$,
+$P_b = 20.00$, mid $20.080$, spread $0.80\%$, size $182 \times 62$, quote age $1.32\text{ s}$,
+IV $23.76\%$, $\Delta = -0.4672$) from Table~\ref{tab:real-spy-2026-12-31}. Natural
+executable debit is $D = \$40.65$ ($-\$4{,}065.00$ per package) versus $\$40.520$ at mid
+($-\$4{,}052.00$, or $5.662\%$ of spot $\$715.685$), a two-leg spread drag of $\$13.00$.
+Maximum loss is $-\$4{,}065.00$ at $S_T = 716$; upside profit is unlimited and downside
+profit is bounded at $+100(K - D)$ at $S_T = 0$; executable breakevens are $\$675.35$ and
+$\$756.65$. Entry Greeks are $\Delta = +6.61$ sh, $\Gamma = +1.56$ sh/\$,
+$\Theta_{\rm day} = -\$56.20$/day (implying a delta-hedged one-day breakeven move of
+$\$8.488$), and $\nu_{\rm pt} = +\$178.69$/pt. Under a high-dispersion physical scenario
+($\mu = 0.000000, s = 0.095903$), $F = 718.9838$, $V_c(716) = 28.9582$ (call leg EV
+$+\$846.82$), $V_p(716) = 25.9744$ (put leg EV $+\$581.44$), and
+$\E[\Pi_{\rm LS}] = +\$1{,}428.25$ at executable offers.
+
+\paychart[xmin=608,xmax=824,xtick={625,650,675,700,725,750,775,800}]{SPY horizon spot (USD)}{%
+  (608.000000,6735.00)(675.350000,-0.00)(716.000000,-4065.00)(756.650000,-0.00)(824.000000,6735.00)}
+
+\section{Short straddle}
+\cue{Position} Sell one call and one put at the same strike $K$ ($h=0, n_c=-1, n_p=-1$),
+collecting net credit $\mathrm{Cr} = C_b(K, T) + P_b(K, T)$ ($B = +\mathrm{Cr}$).
+
+\cue{Payoff, extrema, and breakevens} At expiration,
+\[
+  \Pi_{\rm SS}(S_T) = -100|S_T - K| + 100\,\mathrm{Cr}.
+\]
+Maximum profit is $\Pi_{\max} = +100\,\mathrm{Cr}$ if $S_T = K$. Maximum loss is unlimited
+on the upside as $S_T \to \infty$ and bounded on the downside at
+$-100(K - \mathrm{Cr})$ at $S_T = 0$. Executable breakevens are
+$S_{\rm BE,-} = K - \mathrm{Cr}$ and $S_{\rm BE,+} = K + \mathrm{Cr}$.
+
+\cue{Suitability (general, theory, empirical, and execution)}
+A short straddle harvests implied volatility premium and rapid ATM theta decay when spot
+remains pinned near $K$. Expected profit is
+\[
+  \E[\Pi_{\rm SS}] = -100\big(V_c(K) + V_p(K)\big) + 100\big(C_b(K,T) + P_b(K,T)\big),
+\]
+requiring the bid credit to exceed the forecast expected absolute move plus a substantial
+margin for tail risk and exit friction. Empirically, deploy when forecasted dispersion is
+tight (within roughly $\pm 3$--$5\%$) and IV percentile exceeds 70, strictly avoiding
+unpriced binary catalysts. Execute at the ATM strike with 7--30 DTE via a multi-leg credit
+limit order, and manage actively by taking profit at 25--50\% of max credit rather than
+holding through final-week gamma risk.
+
+\cue{Vol-aware note} Short straddles benefit directly from high IV percentile, positive
+variance risk premium (IV well above forecasted RV), and falling volatility. Because
+negative gamma and short vega expose the account to simultaneous spot and vol spikes on
+sell-offs, stress-test margin requirements under a $+15$ to $+25$ IV point shock combined
+with a 15\% spot drop before sizing. In the archived SPY snapshot, 20-session RV
+($31.44\%$) exceeds 36-day ATM IV ($22.62\%$), leaving the trailing short-window VRP proxy
+negative ($-0.04765$ annualized variance)---a real-tape warning against selling ATM gamma
+unless your forward-looking volatility forecast is
+much calmer than recent realized tape (where 60-session RV sits at $19.99\%$ versus
+$21.84\%$ 65-day ATM IV).
+
+\cue{Chain checklist} Check live bid sizes $Q_b$ on both legs, combined spread drag, ATM
+IV percentile, recent realized volatility against ATM IV, upcoming earnings or dividend
+dates (early assignment on the short call before ex-dividend), and account margin
+requirement for undefined-risk short options.
+
+\cue{Worked example} Sell the 36-day 716 call (\texttt{SPY261231C00716000}, $C_b = 20.39$,
+mid $20.440$, size $45 \times 80$, spread $0.49\%$, quote age $1.34\text{ s}$) and 716 put
+(\texttt{SPY261231P00716000}, $P_b = 20.00$, mid $20.080$, size $182 \times 62$, spread
+$0.80\%$, quote age $1.32\text{ s}$) from Table~\ref{tab:real-spy-2026-12-31} for natural
+credit $\mathrm{Cr} = \$40.39$ ($+\$4{,}039.00$ per package; mid $\$40.520$ or
+$+\$4{,}052.00$, spread drag $\$13.00$). Note the tenor caveat: $36$ DTE exceeds the
+preferred 7--30 DTE short-straddle window. Maximum profit is $+\$4{,}039.00$ at
+$S_T = 716$; upside loss is unlimited and downside loss at $S_T = 0$ is bounded at
+$-100(K - \mathrm{Cr})$; executable breakevens are $\$675.61$ and $\$756.39$. Entry Greeks
+are $\Delta = -6.61$ sh, $\Gamma = -1.56$ sh/\$, $\Theta_{\rm day} = +\$56.20$/day, and
+$\nu_{\rm pt} = -\$178.69$/pt. Under a calm physical scenario
+($\mu = 0.000000, s = 0.051148$), $F = 716.6218$, $V_c(716) = 14.9278$ (call leg EV
+$+\$546.22$), $V_p(716) = 14.3061$ (put leg EV $+\$569.39$), and
+$\E[\Pi_{\rm SS}] = +\$1{,}115.61$ at bids.
+
+\paychart[xmin=608,xmax=824,xtick={625,650,675,700,725,750,775,800}]{SPY horizon spot (USD)}{%
+  (608.000000,-6761.00)(675.610000,0.00)(716.000000,4039.00)(756.390000,0.00)(824.000000,-6761.00)}
+
+\section{Long strangle}
+\cue{Position} Buy one OTM call at $K_c > S_0$ and one OTM put at $K_p < S_0$
+($h=0, n_c=+1, n_p=+1$), paying debit $D = C_a(K_c, T) + P_a(K_p, T)$ ($B = -D$).
+
+\cue{Payoff, extrema, and breakevens} At expiration,
+\[
+  \Pi_{\rm LStr}(S_T) = 100(S_T - K_c)^+ + 100(K_p - S_T)^+ - 100 D.
+\]
+Maximum loss is $\Pi_{\min} = -100 D$ across the entire dead zone $S_T \in [K_p, K_c]$.
+Upside profit is unlimited as $S_T \to \infty$; downside profit is bounded at
+$100(K_p - D)$ at $S_T = 0$. Executable breakevens sit outside the strikes at
+$S_{\rm BE,-} = K_p - D$ and $S_{\rm BE,+} = K_c + D$.
+
+\cue{Suitability (general, theory, empirical, and execution)}
+A long strangle reduces cash outlay and daily theta compared with a straddle, at the cost
+of requiring a larger move to reach either breakeven. Expected profit is
+\[
+  \E[\Pi_{\rm LStr}] = 100\big(V_c(K_c) + V_p(K_p)\big) - 100 D.
+\]
+Empirically, favor long strangles when expecting an outsized tail move exceeding the
+straddle's breakeven (often 8--12\%+) while IV percentile and wing curvature (butterfly
+smile) are depressed. Execute near $\pm 0.20$ to $\pm 0.25$ delta strikes at 30--60 DTE
+using limit orders near mid.
+
+\cue{Vol-aware note} Strangles are sensitive to both overall IV level and smile curvature
+($\mathrm{BF}_{25}$, $0.32$ volatility points on our 36-day SPY chain). Steep downside
+skew also creates sharp price asymmetry between wings: on this SPY slice, the
+$\approx 22\Delta$ 673 put trades at $29.12\%$ archived IV versus $17.19\%$ on the
+$\approx 22\Delta$ 750 call, so paying up for the rich put wing shifts most of the
+expected-value lift onto the cheaper upside call. Low IV with a flat smile offers the
+cleanest entry.
+
+\cue{Chain checklist} Check relative spreads on both OTM wings (wider than ATM), executable
+IV at the ask on both legs, wing smile curvature versus ATM IV, quote ages, and displayed
+sizes on both entry offers and exit bids (note that the 750 call displays $328$ contracts
+on the ask but only $5$ contracts on the bid).
+
+\cue{Worked example} Buy the 36-day 673 put (\texttt{SPY261231P00673000}, $P_a = 8.87$,
+$P_b = 8.80$, mid $8.835$, spread $0.79\%$, size $198 \times 61$, quote age $1.32\text{ s}$,
+IV $29.12\%$, $\Delta = -0.2237$) and 750 call (\texttt{SPY261231C00750000}, $C_a = 4.80$,
+$C_b = 4.74$, mid $4.770$, spread $1.26\%$, size $5 \times 328$, quote age $1.32\text{ s}$,
+IV $17.19\%$, $\Delta = 0.2207$) from the archived SPY 2026-12-31 chain (summarized in
+Table~\ref{tab:real-spy-2026-12-31}, where 750 appears directly and 673 sits between
+tabulated 670 and 680). Natural executable debit is $D = \$13.67$ ($-\$1{,}367.00$ per
+package, or $17.75\%$ of the $\$77$ strike width) versus $\$13.605$ at mid
+($-\$1{,}360.50$), a spread drag of $\$6.50$. Maximum loss is $-\$1{,}367.00$ across
+$[673, 750]$; upside profit is unlimited and downside profit is bounded at
+$+100(K_p - D)$ at $S_T = 0$; executable breakevens are $\$659.33$ and $\$763.67$. Entry
+Greeks are $\Delta = -0.30$ sh, $\Gamma = +1.23$ sh/\$, $\Theta_{\rm day} = -\$42.92$/day,
+and $\nu_{\rm pt} = +\$133.83$/pt. Under the high-dispersion scenario
+($\mu = 0.000000, s = 0.095903$), $F = 718.9838$, $V_p(673) = 9.7014$ (put leg EV
+$+\$83.14$), $V_c(750) = 15.2608$ (call leg EV $+\$1{,}046.08$), and
+$\E[\Pi_{\rm LStr}] = +\$1{,}129.22$ at offers---nearly all of the forecast edge comes from
+the discounted upside call rather than the skew-inflated put.
+
+\paychart[xmin=608,xmax=824,xtick={625,650,675,700,725,750,775,800}]{SPY horizon spot (USD)}{%
+  (608.000000,5133.00)(659.330000,-0.00)(673.000000,-1367.00)(750.000000,-1367.00)(763.670000,-0.00)(824.000000,6033.00)}
+
+\section{Short strangle}
+\cue{Position} Sell one OTM call at $K_c > S_0$ and one OTM put at $K_p < S_0$
+($h=0, n_c=-1, n_p=-1$), collecting credit $\mathrm{Cr} = C_b(K_c, T) + P_b(K_p, T)$
+($B = +\mathrm{Cr}$).
+
+\cue{Payoff, extrema, and breakevens} At expiration,
+\[
+  \Pi_{\rm SStr}(S_T) = -100(S_T - K_c)^+ - 100(K_p - S_T)^+ + 100\,\mathrm{Cr}.
+\]
+Maximum profit is $\Pi_{\max} = +100\,\mathrm{Cr}$ across the entire plateau
+$S_T \in [K_p, K_c]$. Maximum loss is unlimited on the upside and bounded on the downside
+at $-100(K_p - \mathrm{Cr})$ at $S_T = 0$. Executable breakevens are
+$S_{\rm BE,-} = K_p - \mathrm{Cr}$ and $S_{\rm BE,+} = K_c + \mathrm{Cr}$.
+
+\cue{Suitability (general, theory, empirical, and execution)}
+A short strangle trades a smaller maximum credit than a short straddle for a wide profit
+plateau and lower initial gamma. Expected profit is
+\[
+  \E[\Pi_{\rm SStr}] = -100\big(V_c(K_c) + V_p(K_p)\big) + 100\,\mathrm{Cr}.
+\]
+Empirically, deploy when forecasted dispersion sits comfortably inside the short strikes
+(roughly $\pm 5$--$8\%$) and IV percentile exceeds 60. Execute by selling 0.15--0.25 delta
+wings with 20--45 DTE via a multi-leg credit limit order, targeting a total credit that
+justifies the margin capital (commonly 1--3\% of spot notional or $\ge$ one-third of a
+comparable wing width if hedged into an iron condor). Manage profits around 50\% of credit
+or roll/close near 21 DTE before wing gamma expands.
+
+\cue{Vol-aware note} Short strangles shine when both ATM IV percentile and wing smile
+(steep downside put skew) are elevated, provided realized volatility stays below implied
+(recall that in our archived SPY minute, 20-session RV of $31.44\%$ exceeds 36-day ATM IV
+of $22.62\%$, so the trailing short-window VRP proxy is negative at $-0.04765$ annualized
+variance, even though prospective VRP depends on future realized variance). Because the
+position carries undefined
+tail risk, never evaluate it solely by win rate: as Chapter~\ref{ch:sizing} shows under
+$\mu = 0$, raising horizon log-return standard deviation $s$ from $0.0533$ to $0.0710$ to
+$0.1066$ pushes this SPY 667/752 short strangle's 95\% VaR loss from $\$2{,}190.34$ to
+$\$4{,}696.78$ to $\$9{,}776.50$, and its 95\% expected shortfall (CVaR) from
+$\$3{,}784.77$ to $\$6{,}873.50$ to $\$13{,}278.39$---over eleven times the
+$\$1{,}206.00$ credit collected, permitting $0$ lots on a $\$2{,}500$ tail budget across
+all three regimes.
+
+\cue{Chain checklist} Check live bid sizes $Q_b$, relative spreads on both OTM wings
+($1.01\%$ on the 667 put at $\$7.86 \times \$7.94$ with size $135 \times 193$ and quote
+age $1.34\text{ s}$; $1.65\%$ on the 752 call at $\$4.20 \times \$4.27$ with size
+$63 \times 272$ and quote age $1.31\text{ s}$), IV percentile, skew steepness,
+realized-versus-implied volatility, event calendar, and portfolio margin stress under a
+15--20\% gap.
+
+\cue{Worked example} Sell the 36-day 667 put (\texttt{SPY261231P00667000}, $P_b = 7.86$,
+$P_a = 7.94$, mid $7.900$, IV $29.89\%$, $\Delta = -0.2010$) and 752 call
+(\texttt{SPY261231C00752000}, $C_b = 4.20$, $C_a = 4.27$, mid $4.235$, IV $16.97\%$,
+$\Delta = 0.2031$) from the full archived SPY 2026-12-31 chain (summarized in
+Table~\ref{tab:real-spy-2026-12-31}, where nearby 660/670 and 750/760 strikes appear).
+Natural executable credit is $\mathrm{Cr} = \$12.06$ ($+\$1{,}206.00$ per package, or
+$14.19\%$ of the $\$85$ strike width; mid $\$12.135$ or $+\$1{,}213.50$, spread drag
+$\$7.50$). Maximum profit is $+\$1{,}206.00$ on $[667, 752]$; upside loss is unlimited
+and downside loss at $S_T = 0$ is bounded at $-100(K_p - \mathrm{Cr})$; executable
+breakevens are $\$654.94$ and $\$764.06$. Entry Greeks are $\Delta = -0.21$ sh,
+$\Gamma = -1.16$ sh/\$, $\Theta_{\rm day} = +\$41.05$/day, and
+$\nu_{\rm pt} = -\$126.61$/pt. Under the calm scenario ($\mu = 0.000000, s = 0.051148$),
+$F = 716.6218$, $V_p(667) = 1.2880$ (put leg EV $+\$657.20$), $V_c(752) = 3.4879$ (call
+leg EV $+\$71.21$), and $\E[\Pi_{\rm SStr}] = +\$728.42$ at bids---reflecting SPY's steep
+put skew, which puts most of the forecast credit edge in the $29.89\%$ IV put wing rather
+than the $16.97\%$ IV call wing.
+
+\paychart[xmin=608,xmax=824,xtick={625,650,675,700,725,750,775,800}]{SPY horizon spot (USD)}{%
+  (608.000000,-4694.00)(654.940000,0.00)(667.000000,1206.00)(752.000000,1206.00)(764.060000,0.00)(824.000000,-5994.00)}

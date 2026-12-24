@@ -1,0 +1,230 @@
+\chapter{Strategy selection framework}\label{ch:selection}
+Knowing thirty-one strategy templates and variants is useful only if you have a repeatable
+rule for picking
+the right one---or picking none---from live chain data. Most trading mistakes begin before
+the order ticket is even opened: buying long calls in an 85th-percentile IV regime,
+selling naked strangles ahead of an earnings release, or assembling a four-leg spread on a
+wide chain where bid/ask friction erases the forecast edge. This chapter organizes
+selection around three observable axes---directional view, implied volatility regime, and
+the event calendar---and reduces candidate screening to a deterministic seven-step
+procedure \cite{positional}.
+
+\section{The selection matrix: direction, IV regime, and events}
+Before inspecting individual strikes, classify the current opportunity along three
+orthogonal dimensions:
+\begin{enumerate}
+  \item \textbf{Directional view:} strongly bullish, mildly bullish, neutral/range-bound,
+  mildly bearish, or strongly bearish---ideally quantified as a physical forecast mean
+  $\mu$ and directional probability $p_{\uparrow} = \mathbb{P}(S_T > S_0)$.
+  \item \textbf{Implied volatility regime:} low ($\mathrm{IVP} < 30$ and IV near or below
+  forecasted RV), normal ($\mathrm{IVP} \in [30, 60]$), or high ($\mathrm{IVP} > 60$ and
+  IV well above forecasted RV). Secondary surface modifiers include downside skew
+  ($\mathrm{RR}_{25}$) and term-structure slope ($\sigma_1 - \sigma_2$).
+  \item \textbf{Event calendar:} clean diffusive window (no scheduled earnings, FDA
+  readouts, or major dividends inside the target expiry) versus scheduled binary event
+  window (discrete jump variance $\sigma_{\rm jump}^2 > 0$).
+\end{enumerate}
+
+Table~\ref{tab:sel-matrix} maps directional view against IV regime for non-event windows,
+and Table~\ref{tab:sel-events} modifies those nominations when a scheduled binary catalyst
+sits inside the target expiration.
+
+\begin{table}[ht]
+\centering
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}l X X X@{}}
+\toprule
+Directional view & Low IV ($\mathrm{IVP}<30$) & Normal IV ($\mathrm{IVP}\;30\text{--}60$) & High IV ($\mathrm{IVP}>60$) \\
+\midrule
+Strong bullish &
+Long call, stock + long call, call backspread (if skew steep). &
+Bull call spread, call diagonal (debit $<$ width). &
+Bull put spread, bullish risk reversal (if skew steep), CSP. \\
+\addlinespace
+Mild bullish / hold &
+Protective put (cheap floor), long call diagonal. &
+Covered call, collar (if skew flat), bull call spread. &
+Cash-secured put, covered call, wheel, put BWB, bull put spread. \\
+\addlinespace
+Neutral / dispersion &
+Long straddle, long strangle (expecting vol breakout). &
+Call calendar (if term structure flat/inverted), pass if no edge. &
+Iron condor, iron butterfly, short strangle / straddle (sized for tails). \\
+\addlinespace
+Mild bearish &
+Bear put spread, protective call (short stock + cheap call). &
+Bear put spread, bear call spread. &
+Bear call spread (harvests high IV + skew tailwind). \\
+\addlinespace
+Strong bearish &
+Long put, short stock + long put (if borrow cheap). &
+Bear put spread, OTM put spread tail hedge. &
+Bear call spread, put spread hedge (sell rich lower wing). \\
+\bottomrule
+\end{tabularx}
+\caption{Non-event strategy selection matrix crossing directional view with IV percentile
+regime. Every nominated candidate must still clear the bid/ask expected-value filter.}
+\label{tab:sel-matrix}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+Event thesis & Implied jump vs forecast & Preferred structures \\
+\midrule
+Underpriced jump (non-directional) &
+Forecast move $\ge 1.2\times$ implied move &
+Event long straddle or strangle (5--15 DTE); exit right after print. \\
+\addlinespace
+Overpriced jump (non-directional) &
+Forecast move $\le 0.75\times$ implied move &
+Iron butterfly or iron condor (defined gap risk); event short straddle/strangle only with
+strict tail sizing. \\
+\addlinespace
+Directional catalyst &
+Strong directional conviction + high front IV &
+Debit or credit vertical spread (limits post-print IV crush drag) rather than naked single
+long options. \\
+\addlinespace
+Post-event vol normalization &
+Front IV in steep backwardation vs back &
+Calendar spread \emph{only} when priced against implied forward IV $\sigma_{\rm fwd}$ and
+back-month crush risk is modeled explicitly. \\
+\bottomrule
+\end{tabularx}
+\caption{Event-window strategy selection overrides when a scheduled catalyst sits inside
+the target expiration.}
+\label{tab:sel-events}
+\end{table}
+
+\section{The seven-step selection procedure}
+Move from a market hypothesis to a single shortlisted trade using seven sequential gates.
+Failing any gate terminates the search and returns ``no trade'' rather than forcing an
+inferior structure.
+
+\begin{enumerate}
+  \item \textbf{State the primary axis and horizon.} Write down in one sentence what you
+  believe is mispriced: drift ($\mu$), variance ($s^2$), event jump ($\sigma_{\rm jump}$),
+  skew ($\mathrm{RR}_{25}$), or term structure ($\sigma_1 - \sigma_2$), and over how many
+  calendar days $T$. Choose an expiration whose DTE matches that horizon (typically 5--15
+  DTE for events, 20--45 DTE for standard directional/income trades, 30--60 DTE for long
+  convexity or back-month calendar legs).
+  \item \textbf{Check the calendar and corporate actions.} Flag earnings dates, macro
+  announcements, ex-dividend dates, and adjusted contract roots. An unspotted earnings date
+  inside a 30-day iron condor turns a calm VRP harvest into an accidental binary gamble.
+  \item \textbf{Diagnose the volatility surface.} Read constant-maturity ATM IV, IV
+  percentile, realized-vs-implied spread, 25-delta risk reversal, and front-to-back forward
+  volatility $\sigma_{\rm fwd}$. Check whether executable bid/ask IV bands confirm or
+  erase the midpoint surface feature.
+  \item \textbf{Nominate 2--3 candidate structures.} Pull candidates from
+  Table~\ref{tab:sel-matrix} or~\ref{tab:sel-events}. Always include at least one
+  defined-risk alternative alongside any undefined-risk candidate so you can price the
+  exact dollar cost of tail protection.
+  \item \textbf{Screen chain liquidity.} Reject any leg with zero bid, stale timestamp,
+  insufficient displayed size, or excessive relative spread (baseline $>10\%$, or dollar
+  width that eats $>25$--$35\%$ of midpoint edge). For multi-leg structures, sum the natural
+  spread drag across \emph{all} legs.
+  \item \textbf{Compare executable expected value and risk-adjusted return.} Evaluate
+  $\E[\Pi]$ at natural bid/ask prices via \eqref{eq:ev}--\eqref{eq:lognormal-V}, compute
+  exact breakevens and extreme payoffs, and compare candidates by edge per dollar of
+  tail risk ($\E[\Pi] / |\mathrm{CVaR}_{0.95}|$ or $\E[\Pi] / |\Pi_{\min}|$) and
+  friction-to-edge ratio.
+  \item \textbf{Verify portfolio Greek fit.} Check whether the winning candidate reduces or
+  compounds existing portfolio delta, vega, and sector concentration (Chapter~\ref{ch:sizing}).
+\end{enumerate}
+
+\cue{Comparing candidates on the archived SPY and SOFI snapshot}
+Apply the selection gates to the 25 Nov 2026 15:30 ET archived OPRA snapshot introduced in
+Chapter~\ref{ch:chain}: SPY at SIP midpoint $\$715.685$
+(Tables~\ref{tab:real-spy-2026-12-31} and~\ref{tab:real-spy-2027-01-29}) and SOFI at SIP
+midpoint $\$13.085$ (Tables~\ref{tab:real-sofi-2026-12-24}
+and~\ref{tab:real-sofi-2027-01-15}). Start by noting honestly what the archived minute
+snapshot does \emph{not} record: open interest (OI), session volume, trailing 252-day IV
+percentile ($\mathrm{IVP}$), dividend schedules, borrow fees, and fitted Gaussian Process
+signals are all unobserved here. In production, those live fields must be verified before
+passing Gates 2, 3, and 5; in the comparison below, each strategy's physical parameters
+$(\mu, s)$ are explicit calculation assumptions rather than estimated signals.
+
+Even without $\mathrm{IVP}$, SPY's observable surface delivers a nuanced diagnosis rather
+than a one-sided ``high IV'' label. On the 36-day 2026-12-31 chain, archived ATM call/put
+IVs are 21.48\% and 23.76\% (mean 22.62\%), versus 21.01\% and 22.68\% (mean 21.84\%) on
+the 65-day 2027-01-29 chain, implying mild term-structure backwardation with ATM forward IV
+at 20.843\%. Yet comparing implied volatility against SPY close-to-close realized
+volatility through 2026-11-24 splits by lookback: 20-session RV is \textbf{31.44\%}---well
+\emph{above} 36-day ATM IV (22.62\%)---whereas 60-session RV is \textbf{19.99\%}---below
+65-day ATM IV (21.84\%). Meanwhile, downside skew is steep on both expiries, with 36-day
+$\mathrm{RR}_{25} = -10.750$ vol points (and $-10.368$ vol points at 65 DTE).
+
+Table~\ref{tab:sel-candidates} compares bullish and mildly bullish SPY structures from the
+36-day and 65-day chains against two SOFI 29-day stock-backed structures from the same
+minute.
+
+\begin{table}[ht]
+\centering
+\scriptsize\setlength{\tabcolsep}{3pt}
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}l r r r c r@{}}
+\toprule
+Candidate (expiry DTE) & Nat.\ cash (\$) & Drag (\$) & Max loss (\$) & Net $\Delta$ / $\Theta$ / $\nu$ & $\E[\Pi]$ (\$) \\
+\midrule
+SPY Long call 720C (36d)              & $-1{,}808.00$ &  5.00 &  1{,}808.00 & $+49.97 / -29.88 / +89.65$ & $+2{,}211.80$ \\
+SPY GP bull call 716/787C (36d)       & $-2{,}013.00$ &  6.00 &  2{,}013.00 & $+50.45 / -27.34 / +74.57$ & $+1{,}096.38$ \\
+SPY Bull call 708/787C (36d)          & $-2{,}551.00$ & 22.00 &  2{,}551.00 & $+56.67 / -28.38 / +72.30$ & $+1{,}214.08$ \\
+SPY Bull put 715/679P (36d)           &   $+970.00$   & 11.50 &  2{,}630.00 & $+21.10 / -0.26 / -17.96$  &   $+392.91$ \\
+SPY Risk reversal 673P/750C (36d)     &   $+400.00$   &  6.50 & 66{,}900.00 & $+44.44 / +7.68 / -0.53$   & $+1{,}997.00$ \\
+SPY Put BWB 726/716/691P (36d)        &   $+297.00$   & 42.00 &  1{,}203.00 & $+8.24 / +0.88 / -10.65$   &    $-18.28$ \\
+SPY Call diagonal 739C/716C (36/65d)  & $-1{,}926.00$ & 13.00 &  1{,}926.00 & $+22.36 / -0.18 / +38.82$  &     $+5.36$ \\
+\midrule
+SOFI CSP 12P (29d)                    &    $+45.00$   &  1.00 &  1{,}155.00 & $+28.01 / +1.35 / -1.24$   &    $+31.29$ \\
+SOFI Covered call 14C (29d)$^\dagger$ &    $+49.00$   &  1.00 &  1{,}259.50 & $+62.50 / +1.42 / -1.40$   &    $+44.24$ \\
+\bottomrule
+\end{tabular}}
+\caption{Archived candidate comparison from the 25 Nov 2026 15:30 ET snapshot
+(Tables~\ref{tab:real-spy-2026-12-31}, \ref{tab:real-spy-2027-01-29}, and~\ref{tab:real-sofi-2026-12-24}). $^\dagger$SOFI
+covered call lists option credit only; total entry cash including 100 shares at SIP mid
+$\$13.085$ is $-\$1{,}259.50$. Each row's $\E[\Pi]$ uses its own ledger scenario $(\mu, s)$
+and is not directly comparable on dollar EV alone without holding the forecast fixed.}
+\label{tab:sel-candidates}
+\end{table}
+
+Four real-market lessons emerge directly from Table~\ref{tab:sel-candidates}:
+\begin{itemize}
+  \item \textbf{Axis and Greek trade-offs across SPY bullish structures:} The 720 long call
+  (debit $\$1{,}808.00$, $\Delta = +49.97$, $\nu = +\$89.65$/pt) and the two bull call
+  spreads---the GP-selected 716/787C (debit $\$2{,}013.00$, $\Delta = +50.45$,
+  $\nu = +\$74.57$/pt) and the 708/787C (debit $\$2{,}551.00$, $\Delta = +56.67$,
+  $\nu = +\$72.30$/pt)---are strongly long vega and pay $-\$27.34$ to $-\$29.88$/day in
+  theta; they suit a view that recent 20-day turbulence (31.44\% RV) persists alongside a
+  rally. By contrast, the 715/679 bull put spread collects $\$970.00$ natural credit
+  (max loss $\$2{,}630.00$, breakeven $\$705.30$) with short vega ($\nu = -\$17.96$/pt),
+  and steep downside skew ($\mathrm{RR}_{25} = -10.750$ pts) allows the 673P/750C bullish
+  risk reversal to collect a $+\$400.00$ natural credit with near-zero vega
+  ($\nu = -\$0.53$/pt) and positive carry ($\Theta = +\$7.68$/day)---at the cost of
+  $\$66{,}900.00$ equity-like downside risk down to $S_T = 0$.
+  \item \textbf{Friction and surface geometry screen out weak candidates at Gate 6:} On
+  real quotes, two structures that look plausible in textbooks fail immediately. The SPY
+  726/716/691 put broken-wing butterfly collects $\$297.00$ natural credit versus $\$339.00$
+  at midpoint; that $\$42.00$ four-contract spread drag flips its executable expected P/L
+  negative to $-\$18.28$ under its scenario $(\mu = 0.007104, s = 0.053279)$. Similarly,
+  the SPY 36/65-day 739C/716C call diagonal pays $\$1{,}926.00$ natural debit, carries
+  slightly negative theta ($-\$0.18$/day), and earns only $+\$5.36$ expected P/L under its
+  scenario $(\mu = 0.024864, s = 0.056831)$ conditional on 20.4115\% residual IV---far
+  below a $\$0.25$/share ($\$25$) forecast-error reserve. Both return ``no trade.''
+  \item \textbf{Account equity and single-package notional interact with selection:} Because
+  SPY trades at $\$715.685$, a single 100-share equity-backed package represents
+  $\$71{,}568.50$ of notional---unreachable for a $\$50{,}000$ cash account---and even
+  defined-risk SPY verticals risk $\$2{,}013.00$ to $\$2{,}630.00$ per spread, exceeding a
+  2\% ($\$1{,}000$) or 3\% ($\$1{,}500$) single-trade risk cap (Chapter~\ref{ch:sizing}).
+  On SOFI at SIP midpoint $\$13.085$ (Table~\ref{tab:real-sofi-2026-12-24}), one 29-day
+  12P cash-secured put risks $\$1{,}155.00$ (credit $\$45.00$, $\Theta = +\$1.35$/day,
+  $\E[\Pi] = +\$31.29$) and one 29-day 14C covered call ties up $\$1{,}259.50$ net cash
+  (option credit $\$49.00$, max profit $\$140.50$, $\E[\Pi] = +\$44.24$), though SOFI's
+  25-delta wings sit outside the archived slice and its 14 call's 0.3750 delta exceeds a
+  0.35 ceiling.
+  \item \textbf{Quote pricing, not summary labels, drives edge:} Re-labeling the IV regime
+  alone never alters an option's executable expected value; only actual bid/ask repricing or
+  a genuine change in the physical forecast shifts $\E[\Pi]$. Alignment among directional
+  view, realized-vs-implied surface pricing, bid/ask friction, and account-sized capital at
+  risk is the core discipline of options selection.
+\end{itemize}

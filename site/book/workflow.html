@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#183448">
+<title>Using live chain data in practice · Option Strategies from the Chain</title>
+<meta name="description" content="Using live chain data in practice. Executable prices, volatility
+and risk. A practical guide by Zexun Chen.">
+<link rel="icon" href="../assets/gauss-mark.png" type="image/png">
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../styles.css">
+<script defer src="../menu.js"></script>
+<script defer src="../vendor/katex/katex.min.js"></script>
+<script defer src="../book.js"></script>
+</head>
+<body class="book-reader">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="wrap nav-row">
+<a aria-label="Gauss World Trader home" class="wordmark" href="../index.html"><img alt=""
+height="52" src="../assets/gauss-mark.png" width="52"/><span><b>Gauss</b><small>WORLD
+TRADER</small></span></a>
+<button aria-controls="navigation" aria-expanded="false" class="menu-button">Menu</button>
+<nav aria-label="Main navigation" id="navigation">
+<a href="../index.html#workspace">Workspace</a>
+<a href="../index.html#workflow">Workflow</a>
+<a href="../index.html#strategies">Strategies</a>
+<a aria-current="location" href="../book.html">Book</a>
+<a class="repo-link" href="https://github.com/Magica-Chen/GaussWorldTrader">View on GitHub <span
+aria-hidden="true">↗</span></a>
+</nav>
+</div>
+</header>
+<main id="main">
+<div class="reader-grid wrap">
+<aside class="reader-rail"><details class="reader-contents" open>
+<summary>Contents</summary>
+<nav aria-label="Book contents">
+<a class="contents-home" href="../book.html#contents">Full table of contents</a>
+<p>In this chapter</p>
+<ul class="section-links">
+<li><a href="#the-eight-stage-live-trading-routine">The eight-stage live trading routine</a>
+</li>
+<li><a href="#a-complete-worked-walk-through-on-the-archived-spy-snapshot">A complete worked
+walk-through on the archived SPY snapshot</a>
+</li>
+<li><a href="#closing-the-feedback-loop-the-post-trade-journal">Closing the feedback loop: the
+post-trade journal</a>
+</li>
+</ul>
+<p>From analysis to orders</p>
+<ul class="chapter-links">
+<li><a href="selection.html"><span>15</span>Strategy selection framework</a>
+</li>
+<li><a href="execution.html"><span>16</span>Execution from quote to fill</a>
+</li>
+<li><a href="sizing.html"><span>17</span>Position sizing and portfolio risk</a>
+</li>
+<li><a href="lifecycle.html"><span>18</span>Lifecycle management, rolling, and assignment</a>
+</li>
+<li><a href="workflow.html" aria-current="page"><span>19</span>Using live chain data in practice</a>
+</li>
+</ul>
+</nav></details></aside>
+<article class="chapter-text">
+<div class="reader-toolbar"><a class="reader-back" href="../book.html">Option Strategies from the
+Chain</a>
+<a class="button primary pdf-button" href="option-strategies-practical-guide.pdf" download>Download
+PDF · 1.19 MB</a>
+</div>
+<p class="chapter-label">Chapter 19 <span> / </span> From analysis to orders</p>
+<h1 id="ch:workflow">Using live chain data in practice</h1>
+<p>The preceding eighteen chapters introduced every building block in isolation: chain hygiene,
+bid/ask cashflows, IV bands, surface geometry, Greeks, thirty-one strategy templates and variants,
+selection matrices, MLEG limit walking, CVaR/Kelly sizing, and expiration controls. This closing
+chapter presents a tool-agnostic eight-stage desk procedure that runs from raw market data to
+filled, monitored positions. You can follow this routine in a Python script, a spreadsheet, or an
+integrated interface such as the Gauss World Trader Options Desk. Specifically, the Options Desk
+enforces filtered chain loading with quote timestamps, surface and realized-volatility diagnostics,
+executable natural-versus-mid pricing (with payoff curves, breakevens, and lognormal EV), per-leg
+liquidity warnings (wide spreads, zero bids, stale timestamps, thin displayed size), stock-position
+verification for stock-backed option tickets, tick-increment checks, and an explicit PAPER/LIVE
+confirmation ticket; on non-OPRA indicative feeds it displays a persistent 15-minute-delay warning
+and requires an extra delayed-quote acknowledgment before submission, whereas a strict production
+desk enforces a hard real-time OPRA gate as described in Stage 1 below.</p>
+<h2 id="the-eight-stage-live-trading-routine">The eight-stage live trading routine</h2>
+<figure class="book-figure" id="fig:workflow">
+<svg viewBox="0 0 420 279" width="100%" role="img"
+aria-labelledby="fig:workflow-title fig:workflow-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="fig:workflow-title">Eight-stage option workflow</title>
+<desc id="fig:workflow-desc">1. Ingest &amp; verify chain → 2. Filter liquid admissible rows → 3.
+Compute IV surface &amp; Greeks → 4. Forecast &amp; select structure → 5. Price legs at bid/ask
+&amp; EV → 6. Size via risk &amp; portfolio limits → 7. Route MLEG limit walk → 8. Monitor, log
+&amp; manage exit</desc>
+<defs><marker id="flow-arrow" viewBox="0 0 8 8" refX="7" refY="4"
+markerWidth="5" markerHeight="5" orient="auto">
+<path d="M0,0 8,4 0,8z" fill="#237f80"/></marker></defs>
+<g font-family="system-ui, sans-serif" fill="#183448">
+<rect x="10" y="4" width="178" height="53" rx="5" fill="#eaf3f2" stroke="#237f80"/>
+<text x="99" y="26" text-anchor="middle" font-size="15">1. Ingest &amp;</text>
+<text x="99" y="44" text-anchor="middle" font-size="15">verify chain</text>
+<rect x="231" y="4" width="178" height="53" rx="5" fill="#eaf3f2" stroke="#237f80"/>
+<text x="320" y="26" text-anchor="middle" font-size="15">2. Filter liquid</text>
+<text x="320" y="44" text-anchor="middle" font-size="15">admissible rows</text>
+<rect x="231" y="77" width="178" height="53" rx="5" fill="#eaf3f2" stroke="#237f80"/>
+<text x="320" y="99" text-anchor="middle" font-size="15">3. Compute IV</text>
+<text x="320" y="117" text-anchor="middle" font-size="15">surface &amp; Greeks</text>
+<rect x="10" y="77" width="178" height="53" rx="5" fill="#eaf3f2" stroke="#237f80"/>
+<text x="99" y="99" text-anchor="middle" font-size="15">4. Forecast &amp;</text>
+<text x="99" y="117" text-anchor="middle" font-size="15">select structure</text>
+<rect x="10" y="150" width="178" height="53" rx="5" fill="#eaf3f2" stroke="#237f80"/>
+<text x="99" y="172" text-anchor="middle" font-size="15">5. Price legs at</text>
+<text x="99" y="190" text-anchor="middle" font-size="15">bid/ask &amp; EV</text>
+<rect x="231" y="150" width="178" height="53" rx="5" fill="#eaf3f2" stroke="#237f80"/>
+<text x="320" y="172" text-anchor="middle" font-size="15">6. Size via risk</text>
+<text x="320" y="190" text-anchor="middle" font-size="15">&amp; portfolio limits</text>
+<rect x="231" y="223" width="178" height="53" rx="5" fill="#eaf3f2" stroke="#237f80"/>
+<text x="320" y="245" text-anchor="middle" font-size="15">7. Route MLEG</text>
+<text x="320" y="263" text-anchor="middle" font-size="15">limit walk</text>
+<rect x="10" y="223" width="178" height="53" rx="5" fill="#eaf3f2" stroke="#237f80"/>
+<text x="99" y="245" text-anchor="middle" font-size="15">8. Monitor, log</text>
+<text x="99" y="263" text-anchor="middle" font-size="15">&amp; manage exit</text>
+<path d="M188,30H228" stroke="#237f80" stroke-width="2" marker-end="url(#flow-arrow)"/>
+<path d="M320,57V74" stroke="#237f80" stroke-width="2" marker-end="url(#flow-arrow)"/>
+<path d="M231,103H191" stroke="#237f80" stroke-width="2" marker-end="url(#flow-arrow)"/>
+<path d="M99,130V147" stroke="#237f80" stroke-width="2" marker-end="url(#flow-arrow)"/>
+<path d="M188,176H228" stroke="#237f80" stroke-width="2" marker-end="url(#flow-arrow)"/>
+<path d="M320,203V220" stroke="#237f80" stroke-width="2" marker-end="url(#flow-arrow)"/>
+<path d="M231,249H191" stroke="#237f80" stroke-width="2" marker-end="url(#flow-arrow)"/>
+</g></svg>
+<figcaption>End-to-end chain-driven option workflow. Any stage can reject the candidate and
+terminate in “no trade” before capital is committed.</figcaption>
+</figure>
+<p>Figure <a href="#fig:workflow">19.1</a> maps the full loop. Walk through each stage sequentially
+with zero shortcuts:</p>
+<p><strong class="cue">Stage 1: Ingest and verify the live chain</strong> Pull the synchronized
+underlying equity quote (<span class="math inline">S_b, S_a</span>, timestamp) from a real-time
+consolidated stock feed alongside the listed option chain from an entitled real-time OPRA feed (even
+when one vendor supplies both streams). Verify feed tiers, contract metadata (standard <span
+class="math inline">M=100</span> deliverable, exercise style, AM vs PM settlement), and clock
+alignment across all rows. Run automated parity, monotonicity, and calendar checks (Chapter <a
+href="chain.html#ch:chain">1</a>); abort immediately if the snapshot is stale or internally
+inconsistent.</p>
+<p><strong class="cue">Stage 2: Screen admissible contracts</strong> Slice the chain to your target
+DTE window (e.g., 20–45 DTE for standard trades, 5–15 DTE for events) and moneyness band (<span
+class="math inline">K/S_0 \in [0.85, 1.15]</span>, widened explicitly for tail hedges). Filter out
+zero-bid contracts, relative spreads above <span class="math inline">s_{\max}</span> (10% baseline,
+5% ATM), and rows failing baseline OI/volume or displayed-size minimums.</p>
+<p><strong class="cue">Stage 3: Build surface diagnostics and Greeks</strong> Invert every surviving
+bid and ask independently to construct executable IV bands <span class="math inline">[\sigma_{\rm
+bid}, \sigma_{\rm ask}]</span> (Chapter <a href="surface.html#ch:surface">3</a>). Extract
+constant-maturity 30-day ATM IV, trailing 252-day IV percentile and IV rank, realized volatility
+over the matching horizon, 25-delta risk reversal (<span class="math
+inline">\mathrm{RR}_{25}</span>), and front-to-back implied forward volatility <span class="math
+inline">\sigma_{\rm fwd}</span> (plus implied event jump <span class="math inline">\sigma_{\rm
+jump}</span> if an announcement sits inside <span class="math inline">T_1</span>). Compute
+standardized per-contract Greeks (<span class="math inline">\Delta, \Gamma, \Theta_{\rm day},
+\nu_{\rm pt}</span>).</p>
+<p><strong class="cue">Stage 4: Match forecast and surface to candidate structures</strong> Combine
+your physical return forecast—whether from a statistical model such as a Gaussian Process <span
+class="math inline">(\mu, s)</span>, a bimodal event mixture, or a structured discretionary
+range—with the IV regime and event calendar using Tables <a
+href="selection.html#tab:sel-matrix">15.1</a> and <a href="selection.html#tab:sel-events">15.2</a>.
+Nominate two to three candidate structures (including at least one defined-risk benchmark) and map
+forecast quantiles or delta targets to liquid listed strikes.</p>
+<p><strong class="cue">Stage 5: Price packages at natural bid/ask and verify EV</strong> For every
+candidate package, compute exact midpoint cashflow <span class="math inline">B_{\rm mid}</span>,
+natural executable cashflow <span class="math inline">B_{\rm exec}</span>, and total dollar spread
+drag. For single-expiry candidates, compute exact strike-knot breakevens, bounded extrema (checking
+<span class="math inline">S_T = 0</span> and right-tail slope <span class="math
+inline">\alpha_+</span>), and expected profit <span class="math inline">\mathbb{E}[\Pi]</span> via
+<a href="cashflows.html#eq:ev">(2.4)</a>–<a href="cashflows.html#eq:lognormal-V">(2.5)</a>; for
+cross-expiry calendars and diagonals, mark the surviving back leg at front expiry <span class="math
+inline">T_1</span>, find numerical roots, and average residual value over your joint spot/IV
+forecast (Chapter <a href="relative.html#ch:relative">11</a>); for stateful multi-cycle strategies
+such as the wheel, condition on the trading path (Chapter <a href="decay.html#ch:decay">7</a>).
+Reject any candidate whose natural expected profit fails to clear fees, planned exit friction, and
+your forecast error reserve <span class="math inline">e_{\min}</span>, or whose spread drag exceeds
+25–35% of midpoint edge.</p>
+<p><strong class="cue">Stage 6: Size and verify portfolio risk limits</strong> For defined-risk
+(finite maximum-loss) structures, compute the contract limit from the max-loss budget <span
+class="math inline">f_{\rm loss}\,E / |\Pi_{\min}|</span> and cross-check against quarter-Kelly
+(Chapter <a href="sizing.html#ch:sizing">17</a>). For undefined-risk structures such as uncovered
+short calls or short strangles—where unbounded loss under a full-support lognormal model implies a
+nonzero probability of nonpositive wealth at every positive fixed Kelly fraction—size strictly via
+stressed scenario loss and <span class="math inline">\mathrm{CVaR}_{0.95}</span> budgeting rather
+than max-loss-normalized Kelly. Add the proposed trade’s Greeks to your current book and verify that
+post-trade beta-weighted delta (<span class="math inline">\Delta_{\rm SPY}</span>), time-weighted
+vega, sector concentration, and the <span class="math inline">(-15\%, +15\text{ IV})</span> and
+<span class="math inline">(-20\%, +15\text{ IV})</span> stress-grid cells stay inside hard desk
+limits. Also verify that required contract size fits within displayed top-of-book depth <span
+class="math inline">Q_b, Q_a</span> on every leg.</p>
+<p><strong class="cue">Stage 7: Route an MLEG limit order and walk patiently</strong> Record arrival
+benchmarks (<span class="math inline">S_0</span>, leg bids/asks, package midpoint <span class="math
+inline">m_0</span>, natural <span class="math inline">e_0</span>, and walk-away reservation price
+<span class="math inline">p_{\rm res}</span>). Submit an atomic MLEG net-price limit order starting
+at <span class="math inline">m_0</span>, wait 15–45 seconds per step, and walk incrementally toward
+natural without ever crossing <span class="math inline">p_{\rm res}</span> (Chapter <a
+href="execution.html#ch:exec">16</a>). Avoid routine entries during the noisy 09:30–09:45 ET opening
+window.</p>
+<p><strong class="cue">Stage 8: Monitor, manage lifecycle, and audit execution</strong> Once filled,
+log execution telemetry (fill price, effective spread, price-improvement capture rate, forecast
+parameters at entry, and thesis axis). Attach mechanical exit triggers: profit targets (50% credit
+on short spreads), time stops (21 DTE review), ex-dividend alerts on short calls, and mandatory
+pre-expiration closing before pin risk arrives (Chapter <a
+href="lifecycle.html#ch:life">18</a>).</p>
+<h2 id="a-complete-worked-walk-through-on-the-archived-spy-snapshot">A complete worked walk-through
+on the archived SPY snapshot</h2>
+<p>To see all eight stages operate together on real market quotes—including how the risk gate can
+honestly return <em>zero lots</em> rather than forcing a trade—trace a <span class="math
+inline">\$50{,}000</span> account through the 25 Nov 2026 15:30 ET SPY archived OPRA snapshot at SIP
+midpoint <span class="math inline">\$715.685</span> (Tables <a
+href="chain.html#tab:real-spy-2026-12-31">1.2</a> and <a
+href="chain.html#tab:real-spy-2027-01-29">1.3</a>):</p>
+<ol>
+<li>
+<p><strong>Feed, clock, and parity hygiene:</strong> Verify the Alpaca OPRA 1-minute sample and SIP
+stock midpoint (<span class="math inline">\$715.685</span>). Quote ages depend on the slice
+population: the printed 17-row SPY grids span 0.97–1.94 s (median 1.32 s) on 36-day 2026-12-31 and
+0.53–1.37 s (median 0.63 s) on 65-day 2027-01-29; the retained archive CSV
+(<code>theory/data/snapshot_spy.csv</code>) spans 0.97/1.32/4.46 s across 68 front quotes (maximum
+4.46 s on the 752 put) and 0.53/0.63/1.37 s across 42 back quotes; and the full OPRA 1-minute sample
+spans 0.60/1.33/4.46 s (286 front quotes) and 0.53/0.62/2.15 s (250 back quotes). Both full SPY
+slices pass a 5 s ceiling, whereas both contain quotes above 2 s, so freshness must be verified leg
+by leg. Note what the archive does <em>not</em> record: open interest (OI), session volume, stock
+bid/ask, dividends, borrow fees, trailing IVP, and fitted GP signals are absent and must be sourced
+live; in the Options Desk dashboard, any non-OPRA indicative feed raises a persistent
+15-minute-delay warning and requires an extra delayed-quote acknowledgment before submission.
+Running put–call parity across strikes reveals interval exclusions consistent with financing carry,
+expected distributions, American exercise, or asynchronous quotes (though the archive provides no
+dividend schedule, rate curve, or exercise premium to decompose the residual): 22 of 34 front pairs
+and 20 of 21 back pairs exclude zero-carry spot <span class="math inline">\$715.685</span>. Against
+the fixed ATM synthetic forward midpoint, 0 of 34 front pairs exclude <span class="math
+inline">\$716.360</span> (<span class="math inline">\$0.0000</span>/share extra slack), whereas 5 of
+21 back pairs (740/750/758/760/785) exclude fixed <span class="math inline">\$718.765</span> by
+<span class="math inline">\$0.015 / \$0.275 / \$0.525 /
+\$0.585 / \$0.185</span>, requiring <span class="math inline">\$0.585</span>/share uniform extra
+slack if <span class="math inline">\$718.765</span> is held fixed; jointly fitting prepaid forward
+(<span class="math inline">\$718.395</span>) and discount factor (<span class="math
+inline">1.0000</span>) across all 21 pairs reduces the minimum uniform extra slack to <span
+class="math inline">\$0.2150</span>/share (flagged as observed rather than repaired). Total variance
+increases cleanly from <span class="math inline">0.005047</span> (36 DTE) to <span class="math
+inline">0.008498</span> (65 DTE).</p>
+</li>
+<li>
+<p><strong>Admissible-contract screen:</strong> All displayed strikes on both SPY expiries carry
+positive two-sided quotes with tight ATM relative spreads—0.49% on the 716 call
+(<code>SPY261231C00716000</code>, size <span class="math inline">45 \times 80</span>), 0.55% on the
+720 call (<code>SPY261231C00720000</code>, <span class="math inline">45 \times 146</span>), 0.76% on
+the 715 put (<code>SPY261231P00715000</code>, <span class="math inline">177 \times 61</span>), and
+0.81% on the 679 put (<code>SPY261231P00679000</code>, <span class="math inline">134 \times
+59</span>). Far-OTM call wings widen in percentage terms—5.41% on the 787 call
+(<code>SPY261231C00787000</code>, <span class="math inline">276 \times 276</span>) and 7.14% on the
+781 call (<code>SPY261231C00781000</code>, <span class="math inline">567 \times
+602</span>)—remaining below a 10% baseline cap, subject to verifying live OI and session volume.</p>
+</li>
+<li>
+<p><strong>Surface and realized volatility:</strong> On the 36-day slice, archived ATM (716)
+call/put IVs are 21.48% and 23.76% (mean 22.62%; zero-carry bid/ask IV bands <span class="math
+inline">[22.91\%, 23.03\%]</span> call and <span class="math inline">[22.13\%, 22.31\%]</span> put),
+versus 21.84% mean ATM IV on the 65-day slice (call 21.01%, put 22.68%), implying mild backwardation
+with ATM forward IV 20.843%. Downside skew is steep: 36-day <span class="math
+inline">\mathrm{RR}_{25} = -10.750</span> vol points (65-day <span class="math
+inline">-10.368</span> vol points). Critically, SPY realized volatility through 2026-11-24 is
+<strong>31.44%</strong> over 20 sessions—<em>exceeding</em> 36-day ATM IV (22.62%)—versus
+<strong>19.99%</strong> over 60 sessions—below 65-day ATM IV (21.84%). The 36-day ATM straddle
+midpoint is <span class="math inline">\$40.520</span> (5.662% of spot, one-sigma move <span
+class="math inline">\$50.842</span>, delta-hedged one-day breakeven <span class="math
+inline">\$8.488</span>). SPY has no single-name earnings catalyst, though December ETF distributions
+must be checked on live calendars.</p>
+</li>
+<li>
+<p><strong>View, axis, and candidate nomination:</strong> Under the ledger’s bullish scenario
+assumptions (for example, the GP-style scenario assigns 76.83% rally probability with 10th/50th/90th
+spot quantiles <span class="math inline">\$695.08 / \$744.20 / \$796.79</span>; explicitly scenario
+assumptions rather than a fitted GP signal), Table <a href="selection.html#tab:sel-matrix">15.1</a>
+nominates defined-risk and skew-aware SPY bullish structures across axes: the 715/679 bull put
+spread, 708/787 bull call spread, GP-selected 716/787 bull call spread, and 673P/750C bullish risk
+reversal, alongside the 726/716/691 put broken-wing butterfly and 36/65-day 739C/716C call diagonal
+for comparison.</p>
+</li>
+<li>
+<p><strong>Bid/ask pricing and EV filter:</strong> Evaluating executable natural quotes from
+Table <a href="selection.html#tab:sel-candidates">15.3</a> (where each bullet first reports that
+strategy’s own ledger scenario <span class="math inline">(\mu, s)</span> before checking sensitivity
+under a single shared GP view):</p>
+<ul>
+<li>
+<p><em>Bull put 715/679P:</em> natural credit <span class="math inline">+\$970.00</span> (mid <span
+class="math inline">+\$981.50</span>, drag <span class="math inline">\$11.50</span>), max loss <span
+class="math inline">\$2{,}630.00</span>, BE <span class="math inline">\$705.30</span>, <span
+class="math inline">\Delta = +21.10</span>, <span class="math inline">\Theta = -\$0.26</span>/day,
+<span class="math inline">\nu = -\$17.96</span>/pt, <span class="math inline">\mathbb{E}[\Pi] =
++\$392.91</span>.</p>
+</li>
+<li>
+<p><em>GP bull call 716/787C:</em> natural debit <span class="math inline">-\$2{,}013.00</span> (mid
+<span class="math inline">-\$2{,}007.00</span>, drag <span class="math inline">\$6.00</span>), max
+profit <span class="math inline">\$5{,}087.00</span>, max loss <span class="math
+inline">\$2{,}013.00</span>, BE <span class="math inline">\$736.13</span>, <span class="math
+inline">\Delta = +50.45</span>, <span class="math inline">\nu = +\$74.57</span>/pt, <span
+class="math inline">\mathbb{E}[\Pi] = +\$1{,}096.38</span>.</p>
+</li>
+<li>
+<p><em>Bull call 708/787C:</em> natural debit <span class="math inline">-\$2{,}551.00</span> (mid
+<span class="math inline">-\$2{,}529.00</span>, drag <span class="math inline">\$22.00</span>), max
+profit <span class="math inline">\$5{,}349.00</span>, max loss <span class="math
+inline">\$2{,}551.00</span>, BE <span class="math inline">\$733.51</span>, <span class="math
+inline">\Delta = +56.67</span>, <span class="math inline">\nu = +\$72.30</span>/pt, <span
+class="math inline">\mathbb{E}[\Pi] = +\$1{,}214.08</span>.</p>
+</li>
+<li>
+<p><em>Bullish risk reversal 673P/750C:</em> natural credit <span class="math
+inline">+\$400.00</span> (drag <span class="math inline">\$6.50</span>), max loss <span class="math
+inline">\$66{,}900.00</span> at <span class="math inline">S_T = 0</span> (gross put assignment <span
+class="math inline">\$67{,}300</span> less <span class="math inline">\$400</span> credit), BE <span
+class="math inline">\$669.00</span>, <span class="math inline">\Delta = +44.44</span>, <span
+class="math inline">\Theta = +\$7.68</span>/day, <span class="math inline">\nu = -\$0.53</span>/pt,
+<span class="math inline">\mathbb{E}[\Pi] = +\$1{,}997.00</span>.</p>
+</li>
+<li>
+<p><em>Forecast sensitivity on the put BWB and call diagonal:</em> under their own milder ledger
+scenarios, the 726/716/691 put broken-wing butterfly (<span class="math inline">\mu =
+0.007104</span>, <span class="math inline">s = 0.053279</span>) suffers <span class="math
+inline">\$42.00</span> spread drag and flips negative to <span class="math inline">\mathbb{E}[\Pi] =
+-\$18.28</span> at natural prices, and the 739C/716C call diagonal (<span class="math inline">\mu =
+0.024864</span>, <span class="math inline">s = 0.056831</span>, conditional on 20.4115% residual IV)
+carries <span class="math inline">-\$0.18</span>/day theta and yields only <span class="math
+inline">+\$5.36</span>, failing a <span class="math inline">\$0.25</span>/share (<span class="math
+inline">\$25</span>) reserve—so both are rejected under those mild views. By contrast, holding
+Stage 4’s stronger GP bullish view fixed across candidates (<span class="math inline">\mu =
+0.039072</span>, <span class="math inline">s = 0.053279</span>, diagonal residual IV 20.4115%)
+raises their expected P/Ls to <span class="math inline">+\$199.20</span> and <span class="math
+inline">+\$203.63</span>, respectively—both clearing the <span class="math inline">\$25</span>
+reserve (while still trailing the bull call spread’s <span class="math inline">+\$1{,}096.38</span>
+EV). Always rank candidates under <em>one</em> consistent forecast before applying Stage 6’s
+separate account-risk gate.</p>
+</li>
+</ul>
+</li>
+<li>
+<p><strong>Risk and sizing (the honest zero-lot gate):</strong> Now apply hard risk caps on <span
+class="math inline">\$50{,}000</span> equity (Chapter <a href="sizing.html#ch:sizing">17</a>). On
+the GP-selected 716/787 bull call spread (<span class="math inline">\$2{,}013.00</span> max loss),
+exact Kelly is 38.72% and quarter-Kelly is 9.68% (<span class="math inline">\$4{,}840</span>), yet a
+2% defined-loss cap (<span class="math inline">\$1{,}000</span>) admits <strong>0 spreads</strong>.
+On the 715/679 bull put spread (<span class="math inline">\$2{,}630.00</span> max loss;
+instantaneous <span class="math inline">-20\%</span>/Flat IV stress loss <span class="math
+inline">-\$2{,}583.83</span> in Table <a href="sizing.html#tab:stress-grid">17.2</a>), even a 3%
+defined-loss cap (<span class="math inline">\$1{,}500</span>) admits <strong>0 spreads</strong>.
+High-tail SPY trades fail even more decisively: the 667P/752C short strangle carries truly unbounded
+upside loss and 95% expected shortfall of <span class="math inline">\$3{,}784.77</span> to <span
+class="math inline">\$13{,}278.39</span> across volatility regimes against a <span class="math
+inline">\$2{,}500</span> tail budget (<strong>0 lots</strong>, Table <a
+href="sizing.html#tab:strangle-stress">17.1</a>), while the 673P/750C bullish risk reversal carries
+bounded-at-zero downside risk of <span class="math inline">\$66{,}900.00</span> maximum loss (gross
+put assignment <span class="math inline">\$67{,}300</span> minus the <span class="math
+inline">\$400</span> entry credit), far above a <span class="math inline">\$50{,}000</span>
+account’s risk budget (<strong>0 lots</strong>). <em>Never round up.</em> On a <span class="math
+inline">\$50{,}000</span> account, Stage 6 halts execution on these full-width SPY structures; the
+trader must either narrow SPY strike width to bring max loss below <span class="math
+inline">\$1{,}000</span>–<span class="math inline">\$1{,}500</span>, shift to a smaller-notional
+underlying such as SOFI (SIP mid <span class="math inline">\$13.085</span>, Tables <a
+href="chain.html#tab:real-sofi-2026-12-24">1.4</a> and <a
+href="chain.html#tab:real-sofi-2027-01-15">1.5</a>, where the 29-day 14C protective call risks <span
+class="math inline">\$142.50</span>, the 51-day collar risks <span class="math
+inline">\$99.50</span>, and the 29-day 12P cash-secured put risks <span class="math
+inline">\$1{,}155.00</span>, fitting a 3% cap once fresh live quotes clear SOFI’s 2.92–9.88 s
+combined archive ages across both expiries), or stand aside.</p>
+</li>
+<li>
+<p><strong>Hypothetical MLEG execution plan:</strong> For an account whose equity cap admits at
+least one SPY bull put spread (or a scaled-width ticket following the same mechanics), route an
+atomic MLEG credit limit order to sell <code>SPY261231P00715000</code> and buy
+<code>SPY261231P00679000</code>. Arrival midpoint is <span class="math inline">\$9.815</span>,
+natural credit is <span class="math inline">\$9.70</span>, reservation credit after a <span
+class="math inline">\$0.25</span>/share reserve is <span class="math inline">\$6.0209</span>, and
+the walk floor is <span class="math inline">\$9.70</span>. A hypothetical penny-limit sequence at
+30-second intervals walks <span class="math inline">\$9.82 \to \$9.81 \to \$9.80 \to \$9.79</span>,
+never conceding below <span class="math inline">\$9.70</span> (Chapter <a
+href="execution.html#ch:exec">16</a>). <em>No trade or fill was observed in the archived quote
+snapshot.</em> Before any live submission, the Options Desk enforces tick-increment checks, per-leg
+liquidity warnings, stock-position verification (for stock-backed packages), and an explicit
+PAPER/LIVE confirmation ticket (plus the delayed-quote acknowledgment if on an indicative feed).</p>
+</li>
+<li>
+<p><strong>Monitoring, lifecycle, and post-trade review:</strong> Once a live order fills, record
+arrival mid (<span class="math inline">\$9.815</span>), natural (<span class="math
+inline">\$9.70</span>), realized fill price, quote age, and entry scenario. Attach mechanical
+lifecycle controls (Table <a href="lifecycle.html#tab:lifecycle-rules">18.1</a>): a 50% credit
+profit target (<span class="math inline">\$4.85</span> debit close on a <span class="math
+inline">\$9.70</span> SPY bull put credit, or 25–35% on ATM short straddles such as the <span
+class="math inline">\$4{,}039.00</span> SPY 716 straddle), a 14–21 DTE time-stop review, ex-dividend
+monitoring on every short call (critical across December SPY distributions or dividend-paying
+equities), and mandatory closing on expiration morning well before pin risk and post-16:00 ET
+contrary-exercise windows arrive.</p>
+</li>
+</ol>
+<h2 id="closing-the-feedback-loop-the-post-trade-journal">Closing the feedback loop: the post-trade
+journal</h2>
+<p>A chain-driven discipline improves only when you separate <em>forecast error</em> from
+<em>execution error</em>. After every closed trade, audit three lines:</p>
+<ol>
+<li>
+<p><strong>Forecast calibration:</strong> over at least 30–50 independent horizons, track Brier
+scores on <span class="math inline">p_{\uparrow}</span> and empirical coverage of your <span
+class="math inline">[q_{0.10}, q_{0.90}]</span> intervals.</p>
+</li>
+<li>
+<p><strong>Execution quality:</strong> compare realized fills against arrival mids and natural
+quotes by structure complexity, updating your slippage budget quarterly.</p>
+</li>
+<li>
+<p><strong>Rule compliance:</strong> distinguish genuine market variance inside your risk budget
+from process breaks—pin risk, missed ex-dividends, rounding up zero-lot sizing results, or calm-vol
+sizing on undefined-risk short options.</p>
+</li>
+</ol>
+<p>When every trade begins with verified quotes, clears a bid/ask-aware EV hurdle, respects stressed
+tail risk, and closes before expiration mechanics dominate, options become precise, auditable
+instruments for expressing the exact view you hold—and nothing more.</p>
+<nav class="page-turns" aria-label="Chapter navigation"><a
+href="lifecycle.html"><small>Previous</small>Lifecycle management, rolling, and assignment</a>
+<a href="formulas.html"><small>Next</small>Reference formulas</a>
+</nav>
+<div class="reader-download"><span>Complete book · Print edition</span><a class="button primary
+pdf-button" href="option-strategies-practical-guide.pdf" download>Download PDF · 1.19 MB</a>
+</div>
+</article>
+</div>
+</main>
+<footer class="wrap">
+<div class="footer-top">
+<a class="wordmark" href="../index.html"><img alt="" height="52" src="../assets/gauss-mark.png"
+width="52"/>
+<span><b>Gauss</b><small>WORLD TRADER</small></span></a>
+<p>Research. Validate. Execute.</p>
+<nav aria-label="Footer">
+<a href="../book.html">Book</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader">GitHub</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/docs/PROJECT_STRUCTURE.md">
+Documentation</a>
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/LICENSE">MIT license</a>
+</nav>
+</div>
+<div class="footer-bottom"><span>© 2026 Zexun Chen</span>
+<p>For research and education. Trading involves risk.
+<a href="https://github.com/Magica-Chen/GaussWorldTrader/blob/master/DISCLAIMER.md">Read the
+disclaimer.</a>
+</p>
+</div>
+</footer>
+</body>
+</html>
